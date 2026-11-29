@@ -10,7 +10,9 @@ mod printed;
 use std::sync::Arc;
 
 use client::library::{Game, GameId};
-use gpui_kit::{App, Context, Entity, EventEmitter, IntoElement, Render, Task, Window, component::input::InputState};
+use gpui_kit::{
+    App, Context, Entity, EventEmitter, IntoElement, Render, Task, UniformListScrollHandle, Window, component::input::InputState,
+};
 
 use crate::{
     hotkeys::Hotkeys,
@@ -47,6 +49,8 @@ pub struct CheatList {
     editor: Option<Entity<CollectionEditor>>,
     // The slider pressed on its ticks: a drag begun elsewhere (selecting its field's text) moves none.
     sliding: Option<usize>,
+    // The rows scroll on their own, so a long trainer lays out the ones on screen.
+    rows_scroll: UniformListScrollHandle,
 }
 
 impl EventEmitter<EditorClosed> for CheatList {}
@@ -86,7 +90,20 @@ impl CheatList {
         .detach();
         let (filter, typed) = widgets::filter_input(key::CHEATS_FILTER, window, cx);
         typed.detach();
-        Self { library, trainers, runs, hotkeys, picker, printed: None, filter, menu: None, flashed: None, editor: None, sliding: None }
+        Self {
+            library,
+            trainers,
+            runs,
+            hotkeys,
+            picker,
+            printed: None,
+            filter,
+            menu: None,
+            flashed: None,
+            editor: None,
+            sliding: None,
+            rows_scroll: UniformListScrollHandle::new(),
+        }
     }
 
     /// The collection being named, drawn over the window.

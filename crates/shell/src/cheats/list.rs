@@ -7,15 +7,24 @@ use client::{
 };
 use gpui_kit::{
     AnyElement, Context, Div, FontWeight, IntoElement, SharedString,
-    component::{h_flex, v_flex},
+    component::{h_flex, scroll::ScrollableElement, v_flex},
     div,
     prelude::*,
-    px, rgb,
+    px, rgb, uniform_list,
 };
 
 use i18n::Arg;
 
+/// One row of the virtual list: a section header or a cheat.
+enum Entry {
+    Section { at: usize, id: String, title: SharedString, count: usize, folded: bool, divided: bool },
+    Cheat { number: usize, index: usize },
+}
+
 use super::{CheatList, Printed};
+// A header and a cheat share one height: the list measures one row and repeats it.
+const ROW: f32 = 42.;
+
 use crate::{
     hotkeys::caps,
     run::run_note,
@@ -30,7 +39,7 @@ use crate::{
 
 impl CheatList {
     pub(super) fn cheats(&self, game: Option<&Game>, cx: &Context<Self>) -> Div {
-        let column = v_flex().flex_1().min_w_0().gap(px(12.));
+        let column = v_flex().size_full().min_w_0().gap(px(12.));
         let Some(game) = game else { return column };
         if game.support == Support::NoTrainer {
             return column.child(self.no_trainer(game, cx));
@@ -87,40 +96,23 @@ impl CheatList {
 
     fn cheat_list(&self, game: &Game, sheet: &Sheet, printed: &Printed, running: bool, cx: &Context<Self>) -> impl IntoElement {
         let query = self.filter.read(cx).value().to_lowercase();
-        let sections = sheet.sections().into_iter().map(|(id, cheats)| {
-            let title = match id == PINNED {
-                true => t(cx, key::CHEATS_PINNED),
-                false => printed.rows[cheats[0]].category.clone(),
-            };
-            (id, title, cheats)
-        });
-        let mut number = 0;
-        let mut shown = 0;
-        let mut rows: Vec<AnyElement> = Vec::new();
-        for (at, (id, title, cheats)) in sections.enumerate() {
-            // Numbers are assigned before filtering and folding, so they stay stable.
-            let cheats: Vec<_> = cheats
-                .into_iter()
-                .map(|index| {
-                    number += 1;
-                    (number, index)
-                })
-                .filter(|(_, index)| printed.rows[*index].search.contains(&query))
-                .collect();
-            if cheats.is_empty() {
-                continue;
-            }
-            shown += cheats.len();
-            let folded = sheet.folded.contains(id);
-            let divided = !rows.is_empty();
-            rows.push(self.section(at, (id, title), cheats.len(), folded, divided, cx).into_any_element());
-            if !folded {
-                rows.extend(
-                    cheats.into_iter().map(|(number, index)| self.cheat_row(number, index, sheet, printed, running, cx).into_any_element()),
-                );
-            }
-        }
+        let (shown, rows) = self.entries(sheet, printed, &query, cx);
+        let rows = div()
+            .relative()
+            .flex_1()
+            .min_h_0()
+            .child(
+                uniform_list("cheat-rows", rows.len(), cx.processor(|list, range: std::ops::Range<usize>, _, cx| list.visible(range, cx)))
+                    .track_scroll(&self.rows_scroll)
+                    .size_full(),
+            )
+            .vertical_scrollbar(&self.rows_scroll)
+            .when(shown == 0, |rows| {
+                rows.child(mono(t(cx, key::CHEATS_NO_MATCH), TYPE_LABEL).px(px(14.)).py(px(16.)).text_color(rgb(FAINT)))
+            });
         v_flex()
+            .flex_1()
+            .min_h_0()
             .border_1()
             .border_color(line(0.09))
             .bg(alpha(BG, 0.78))
@@ -136,10 +128,62 @@ impl CheatList {
                     .child(mono(shown_text(shown, cx), TYPE_CAPTION).flex_none().text_color(rgb(GHOST)))
                     .child(self.saved_bar(&game.id, sheet, running, cx)),
             )
-            .children(rows)
-            .when(shown == 0, |list| {
-                list.child(mono(t(cx, key::CHEATS_NO_MATCH), TYPE_LABEL).px(px(14.)).py(px(16.)).text_color(rgb(FAINT)))
+            .child(rows)
+    }
+
+    /// The rows on screen. Headers count, so a folded section stays one row.
+    fn visible(&self, range: std::ops::Range<usize>, cx: &Context<Self>) -> Vec<AnyElement> {
+        let Some(game) = self.game(cx) else { return Vec::new() };
+        let trainers = self.trainers.read(cx);
+        let Some(Load::Ready(sheet)) = trainers.get(&game.id) else { return Vec::new() };
+        let Some(printed) = self.printed.as_ref().filter(|printed| printed.game == game.id) else { return Vec::new() };
+        let running = self.is_running(cx);
+        let query = self.filter.read(cx).value().to_lowercase();
+        let (_, entries) = self.entries(sheet, printed, &query, cx);
+        entries
+            .get(range)
+            .unwrap_or(&[])
+            .iter()
+            .map(|entry| match entry {
+                Entry::Section { at, id, title, count, folded, divided } => {
+                    self.section(*at, (id.as_str(), title.clone()), *count, *folded, *divided, cx).into_any_element()
+                }
+                Entry::Cheat { number, index } => self.cheat_row(*number, *index, sheet, printed, running, cx).into_any_element(),
             })
+            .collect()
+    }
+
+    /// How many cheats the filter keeps, and the header or cheat at each row.
+    fn entries(&self, sheet: &Sheet, printed: &Printed, query: &str, cx: &Context<Self>) -> (usize, Vec<Entry>) {
+        let mut number = 0;
+        let mut shown = 0;
+        let mut entries = Vec::new();
+        for (at, (id, cheats)) in sheet.sections().into_iter().enumerate() {
+            let title = match id == PINNED {
+                true => t(cx, key::CHEATS_PINNED),
+                false => printed.rows[cheats[0]].category.clone(),
+            };
+            // Numbers are assigned before filtering and folding, so they stay stable.
+            let cheats: Vec<_> = cheats
+                .into_iter()
+                .map(|index| {
+                    number += 1;
+                    (number, index)
+                })
+                .filter(|(_, index)| printed.rows[*index].search.contains(query))
+                .collect();
+            if cheats.is_empty() {
+                continue;
+            }
+            shown += cheats.len();
+            let folded = sheet.folded.contains(id);
+            let divided = !entries.is_empty();
+            entries.push(Entry::Section { at, id: id.to_owned(), title, count: cheats.len(), folded, divided });
+            if !folded {
+                entries.extend(cheats.into_iter().map(|(number, index)| Entry::Cheat { number, index }));
+            }
+        }
+        (shown, entries)
     }
 
     pub(super) fn toggle_fold(&mut self, section: &str, cx: &mut Context<Self>) {
@@ -165,7 +209,7 @@ impl CheatList {
         let chevron = if folded { Icon::ChevronRight } else { Icon::ChevronDown };
         let id = id.to_owned();
         h_flex()
-            .h(px(36.))
+            .h(px(ROW))
             .flex_none()
             .px(px(14.))
             .gap(px(10.))
@@ -201,7 +245,7 @@ impl CheatList {
         // GPUI repaints a hover style on its own only for an element with an id.
         h_flex()
             .id(("cheat", index))
-            .h(px(42.))
+            .h(px(ROW))
             .flex_none()
             .px(px(14.))
             .gap(px(12.))

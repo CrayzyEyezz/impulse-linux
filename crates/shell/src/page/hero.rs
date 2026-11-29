@@ -1,9 +1,9 @@
 //! The open game's hero: its art and title (`banner`), and the bar of the run's button and the game's actions, which
-//! stays over the pane while the page scrolls (`pinned`).
+//! stays over the banner (`pinned`). The cheat list scrolls on its own.
 
 use client::library::{Game, Support};
 use gpui_kit::{
-    App, Context, Div, Entity, IntoElement, ObjectFit, Render, ScrollHandle, SharedString, Stateful, Window, component::h_flex, div, img,
+    App, Context, Div, Entity, IntoElement, ObjectFit, Render, SharedString, Stateful, Window, component::h_flex, div, img,
     linear_color_stop, linear_gradient, prelude::*, px, rgb,
 };
 use i18n::{Arg, Key};
@@ -200,20 +200,9 @@ pub fn banner(game: &Game, trainers: &Trainers, cx: &App) -> Div {
         .child(title(trainers, game, TYPE_HERO, cx).relative())
 }
 
-/// `hero`'s bar over the pane `scroll` scrolls, where the banner leaves it room; once the banner has gone from under it,
-/// a strip of its own that the pane scrolls beneath (`banner` is the pane's first child).
-pub fn pinned(hero: &Entity<Hero>, scroll: &ScrollHandle) -> Div {
-    let strip = px(INSET * 2. + BUTTONS);
-    let alone = scroll.bounds_for_item(0).is_some_and(|banner| banner.size.height + scroll.offset().y < strip);
-    div()
-        .absolute()
-        .top_0()
-        .left_0()
-        .right_0()
-        .px(px(SIDE))
-        .py(px(INSET))
-        .when(alone, |bar| bar.bg(rgb(BG)).border_b_1().border_color(line(0.07)).block_mouse_except_scroll())
-        .child(hero.clone())
+/// `hero`'s bar over the banner, where the banner leaves it room.
+pub fn pinned(hero: &Entity<Hero>) -> Div {
+    div().absolute().top_0().left_0().right_0().px(px(SIDE)).py(px(INSET)).child(hero.clone())
 }
 
 fn open_menu(hero: &mut Hero) -> &mut Option<()> {

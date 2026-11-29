@@ -16,8 +16,8 @@ use client::{
     storage::Paths,
 };
 use gpui_kit::{
-    AnyElement, App, Context, Div, Entity, IntoElement, KeystrokeEvent, Modifiers, Render, ScrollHandle, Window,
-    component::{h_flex, scroll::ScrollableElement, v_flex},
+    AnyElement, App, Context, Div, Entity, IntoElement, KeystrokeEvent, Modifiers, Render, Window,
+    component::{h_flex, v_flex},
     div,
     prelude::*,
     px, rgb,
@@ -83,8 +83,6 @@ pub struct Page {
     resources: Entity<Resources>,
     cheat_list: Entity<CheatList>,
     hero: Entity<Hero>,
-    /// The open game's pane: the hero's bar stays over it.
-    scroll: ScrollHandle,
     disclaimer: Entity<Disclaimer>,
     signed_out: Entity<SignedOut>,
     updates: Entity<Updates>,
@@ -259,7 +257,6 @@ impl Page {
             resources,
             cheat_list,
             hero,
-            scroll: ScrollHandle::new(),
             disclaimer,
             signed_out,
             updates,
@@ -299,11 +296,11 @@ impl Page {
         let Some(game) = self.game(cx) else {
             return div().flex_1().p(px(24.)).child(vacant(self.library.read(cx), cx)).into_any_element();
         };
-        let cheats = self.cheat_list.clone().into_any_element();
+        let cheats = div().flex_1().min_h_0().min_w_0().child(self.cheat_list.clone());
         let mapped = paneled(&self.map, cx);
         // A game not installed has no session.
         let installed = game.installed();
-        let body = div().flex().gap(px(20.)).px(px(24.)).pt(px(20.)).pb(px(28.));
+        let body = div().flex().flex_1().min_h_0().gap(px(20.)).px(px(24.)).pt(px(20.)).pb(px(28.)).overflow_hidden();
         let body = match self.settings.read(cx).prefs().panels {
             // Without a map the session takes the row alone, as a strip.
             Panels::Top if !mapped => body.flex_col().when(installed, |body| body.child(self.session(&game, true, cx))).child(cheats),
@@ -315,26 +312,19 @@ impl Page {
             }
             Panels::Side => {
                 let wide = window.viewport_size().width >= px(SIDEBAR_WIDTH + WIDE_PANE);
-                let side = match wide {
-                    true => v_flex().flex_none(),
-                    false => h_flex().items_start(),
+                let side = if wide {
+                    v_flex().id("pane-side").flex_none().max_h_full().overflow_y_scroll()
+                } else {
+                    h_flex().id("pane-side").items_start().max_h_full().overflow_y_scroll()
                 };
                 let side = side.gap(px(16.)).child(map_panel(&self.map, &game, cx).w(px(SIDE_WIDTH)).flex_none());
                 let side = side.when(installed, |side| side.child(self.session(&game, false, cx).when(!wide, |panel| panel.flex_1())));
-                body.when(!wide, |body| body.flex_col()).when(wide, |body| body.items_start()).child(cheats).child(side)
+                body.when(!wide, |body| body.flex_col()).child(cheats).child(side)
             }
         };
         let banner = banner(&game, self.trainers.read(cx), cx);
-        let pane = v_flex().id("pane").size_full().overflow_y_scroll().track_scroll(&self.scroll).child(banner).child(body.flex_none());
-        div()
-            .relative()
-            .flex_1()
-            .min_w_0()
-            .h_full()
-            .child(pane)
-            .child(pinned(&self.hero, &self.scroll))
-            .vertical_scrollbar(&self.scroll)
-            .into_any_element()
+        let pane = v_flex().id("pane").size_full().overflow_hidden().child(banner).child(body);
+        div().relative().flex_1().min_w_0().h_full().child(pane).child(pinned(&self.hero)).into_any_element()
     }
 
     /// Ctrl+K, seen whatever has the focus (a key nobody binds reaches no element then); not over the game or a

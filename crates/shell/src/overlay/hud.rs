@@ -4,7 +4,7 @@
 use client::{library::Game, storage::Paths};
 use gpui_kit::{
     App, Bounds, Context, Div, Entity, EventEmitter, FocusHandle, IntoElement, KeyBinding, Pixels, Render, Size, Window, actions,
-    component::{h_flex, scroll::ScrollableElement, v_flex},
+    component::{h_flex, v_flex},
     div, point,
     prelude::*,
     px, size,
@@ -367,9 +367,15 @@ impl Render for Hud {
             .into_iter()
             .filter_map(|spec| {
                 let content = match (spec.id, game) {
-                    (MODS, Some(_)) => {
-                        div().id(MODS).size_full().p(px(16.)).overflow_y_scrollbar().child(self.cheat_list.clone()).into_any_element()
-                    }
+                    (MODS, Some(_)) => div()
+                        .id(MODS)
+                        .size_full()
+                        .p(px(16.))
+                        .flex()
+                        .flex_col()
+                        .overflow_hidden()
+                        .child(div().flex_1().min_h_0().child(self.cheat_list.clone()))
+                        .into_any_element(),
                     (MODS, None) => div().p(px(16.)).child(vacant(self.library.read(cx), cx)).into_any_element(),
                     (MAP, Some(_)) if mapped => self.map.clone().into_any_element(),
                     (MINIMAP, Some(_)) if minimapped && self.maps.read(cx).live_map().read(cx).ready(cx) => {
