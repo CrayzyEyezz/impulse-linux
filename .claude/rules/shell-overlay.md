@@ -36,7 +36,7 @@ The overlay slice, `overlay/`: `Layer` (window mode; `inside.rs` its IN-GAME sid
 
 ## Traps
 - Windows refuses `SetForegroundWindow` to a process without the last input, and a hooked press gives none: `take_input` sends an empty input, then shares the front window's input with `AttachThreadInput` for the call.
-- Raise only after GPUI's fullscreen switch, or the layer's rect is saved for the way back. Restore first (`topmost::restore`): a minimized or hidden window has no rect, and GPUI's fullscreen switch skips a hidden one. The switch is set, never toggled blind: a toggle against a window that is not where Impulse thinks leaves it fullscreen with dead caption buttons. `lower` never goes behind a topmost window, or it turns topmost.
+- Raise only after GPUI's fullscreen switch, or the layer's rect is saved for the way back. Restore first (`topmost::restore`): a minimized or hidden window has no rect, and GPUI's fullscreen switch skips a hidden one. The switch is set, never toggled blind: a toggle against a window that is not where Impulse thinks leaves it fullscreen with dead caption buttons. `lower` never goes behind a topmost window, or it turns topmost. On Linux, alt-tab can clear fullscreen or withdraw the window while it is still active: `leave` removes fullscreen after the toggle, and a withdrawn window leaves anyway.
 - Do not read the foreground from a foreground event: it may be late; `switch` reads `topmost::foreground()` itself.
 - `give_back` restores a minimized game with `ShowWindowAsync`: a hung game must not hang the caller.
 - Windows skips a process's keyboard hook while it is in front if the process registered raw input: tao's raw input stays off (`DeviceEventFilter::Always` in `wand`'s webview).

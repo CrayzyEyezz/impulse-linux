@@ -60,6 +60,12 @@ pub fn is_minimized(window: isize) -> bool {
     unsafe { IsIconic(window as HWND) != 0 }
 }
 
+/// On the screen: shown, and not minimized.
+pub fn is_viewable(window: isize) -> bool {
+    // SAFETY: any value is a valid question.
+    unsafe { IsWindowVisible(window as HWND) != 0 && IsIconic(window as HWND) == 0 }
+}
+
 /// The main window of process `pid`: its largest visible top-level window without an owner, the first of equals.
 pub fn window_of(pid: u32) -> Option<isize> {
     let unowned = visible_of(pid).into_iter().rev().filter(|&(_, owned, _)| !owned);

@@ -16,6 +16,12 @@ The newest entry must match the version in `Cargo.toml`. A `-pre` build reads th
 - Thai (Settings, APP, LANGUAGE).
 - The 0.6.1 and 0.7.0 map texts in every language.
 
+### Linux
+
+- Impulse runs on Linux. On a desktop with an X11 display, including a Wayland session that offers XWayland, hotkeys and the overlay over a game work. A session with no X display still opens the window.
+- Steam libraries from a Flatpak or Snap install are found along with a native install.
+- Alt-tab while the overlay is up brings the window back.
+
 ### Fixes
 
 - On a map whose game's up axis is not z, TELEPORT to a pin lands on the pin, and the Castor Woods map shows where you are.

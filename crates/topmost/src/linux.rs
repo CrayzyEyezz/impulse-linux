@@ -74,6 +74,10 @@ pub fn is_minimized(window: isize) -> bool {
     x11::is_minimized(window)
 }
 
+pub fn is_viewable(window: isize) -> bool {
+    x11::is_viewable(window)
+}
+
 pub fn window_of(pid: u32) -> Option<isize> {
     x11::window_of(pid)
 }
@@ -116,6 +120,10 @@ pub fn post_input(window: isize, message: u32, wparam: usize, lparam: isize) {
 
 pub fn lower(window: isize, below: Option<isize>) {
     x11::lower(window, below)
+}
+
+pub fn set_fullscreen(window: isize, on: bool) {
+    x11::set_fullscreen(window, on)
 }
 
 pub fn owner(window: isize) -> u32 {

@@ -33,7 +33,11 @@ pub(crate) fn install_dir() -> Option<PathBuf> {
         data.map(|dir| dir.join("Steam")),
         home.as_ref().map(|dir| dir.join(".steam").join("steam")),
         home.as_ref().map(|dir| dir.join(".local").join("share").join("Steam")),
-        home.map(|dir| dir.join(".steam").join("root")),
+        home.as_ref().map(|dir| dir.join(".steam").join("root")),
+        home.as_ref().map(|dir| dir.join(".var/app/com.valvesoftware.Steam/.local/share/Steam")),
+        home.as_ref().map(|dir| dir.join(".var/app/com.valvesoftware.Steam/.steam/steam")),
+        home.as_ref().map(|dir| dir.join("snap/steam/common/.local/share/Steam")),
+        home.map(|dir| dir.join("snap/steam/common/.steam/root")),
     ]
     .into_iter()
     .flatten()

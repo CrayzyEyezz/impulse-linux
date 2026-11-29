@@ -86,6 +86,11 @@ pub(super) fn is_minimized(window: isize) -> bool {
     cardinal(&display, window as u32, state) == Some(3)
 }
 
+pub(super) fn is_viewable(window: isize) -> bool {
+    let Some(display) = connect() else { return false };
+    visible(&display, window as u32) && !is_minimized(window)
+}
+
 pub(super) fn owner(window: isize) -> u32 {
     let Some(display) = connect() else { return 0 };
     let Some(pid) = atom(&display, PID) else { return 0 };
@@ -187,8 +192,13 @@ pub(super) fn exclusive(game: isize) -> bool {
 pub(super) fn cloak(window: isize, on: bool) {
     let Some(display) = connect() else { return };
     let Some(opacity) = atom(&display, OPACITY) else { return };
-    let value = u32::from(!on).wrapping_mul(u32::MAX);
-    let _ = display.conn.change_property(PropMode::REPLACE, window as u32, opacity, AtomEnum::CARDINAL, 32, 1, &value.to_ne_bytes());
+    if on {
+        let value = 0u32;
+        let _ = display.conn.change_property(PropMode::REPLACE, window as u32, opacity, AtomEnum::CARDINAL, 32, 1, &value.to_ne_bytes());
+    } else {
+        let _ = display.conn.delete_property(window as u32, opacity);
+        show_again(&display, window as u32);
+    }
     let _ = display.conn.flush();
 }
 
@@ -277,12 +287,44 @@ pub(super) fn post_input(_window: isize, _message: u32, _wparam: usize, _lparam:
 pub(super) fn lower(window: isize, below: Option<isize>) {
     let Some(display) = connect() else { return };
     state(&display, window as u32, false, ABOVE);
-    state(&display, window as u32, false, FULLSCREEN);
-    let sibling = below.map(|below| below as u32);
-    let aux = ConfigureWindowAux::new().stack_mode(StackMode::BELOW).sibling(sibling.unwrap_or(0));
-    let aux = if sibling.is_some() { aux } else { ConfigureWindowAux::new().stack_mode(StackMode::BELOW) };
-    let _ = display.conn.configure_window(window as u32, &aux);
+    // Fullscreen stays GPUI's switch. Clearing it here makes that switch turn it back on.
+    if let Some(below) = below.map(|id| id as u32).filter(|&below| below != window as u32 && stacks_under(&display, below)) {
+        let aux = ConfigureWindowAux::new().stack_mode(StackMode::BELOW).sibling(below);
+        let _ = display.conn.configure_window(window as u32, &aux);
+    }
+    show_again(&display, window as u32);
     let _ = display.conn.flush();
+}
+
+pub(super) fn set_fullscreen(window: isize, on: bool) {
+    let Some(display) = connect() else { return };
+    state(&display, window as u32, on, FULLSCREEN);
+    if !on {
+        show_again(&display, window as u32);
+    }
+    let _ = display.conn.flush();
+}
+
+fn show_again(display: &Display, window: u32) {
+    if !visible(display, window) {
+        let _ = display.conn.map_window(window);
+    }
+}
+
+fn stacks_under(display: &Display, window: u32) -> bool {
+    if !visible(display, window) || transient(window) || flagged(display, window, ABOVE) || flagged(display, window, FULLSCREEN) {
+        return false;
+    }
+    let Some(clients) = atom(display, CLIENTS) else { return false };
+    windows(display, clients).contains(&window)
+}
+
+fn flagged(display: &Display, window: u32, name: &str) -> bool {
+    let Some(state) = atom(display, STATE) else { return false };
+    let Some(flag) = atom(display, name) else { return false };
+    let Ok(cookie) = display.conn.get_property(false, window, state, AtomEnum::ATOM, 0, 16) else { return false };
+    let Ok(reply) = cookie.reply() else { return false };
+    words(&reply.value).any(|value| value == flag)
 }
 
 pub(super) fn monitor_of(window: isize) -> Option<Monitor> {

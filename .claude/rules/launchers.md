@@ -14,7 +14,7 @@ The installed games, from each launcher's own records, and the start of a game.
 - `launchers::page(&StoreId)`: the launcher's name and the URI of the game's page.
 - `launchers::store_link(&[String])`: the page to open for a game the user does not have (blocking: the registry); `store_name`: a store id's prefix as the app prints it (XBOX, EA, UBISOFT, else upper case).
 - `launchers::start(&Origin, location, app, arguments)`: starts the game through its launcher, or a picked executable (blocking); `arguments` are the trainer's for the game.
-- Linux: Steam's `libraryfolders.vdf` and `appmanifest_*.acf` replace the registry; a picked executable starts in its own folder, Steam by its client or `xdg-open`; other stores return `false`.
+- Linux: Steam's `libraryfolders.vdf` and `appmanifest_*.acf` replace the registry, from a native install or a Flatpak or Snap one; a picked executable starts in its own folder, Steam by its client or `xdg-open`; other stores return `false`.
 
 ## Rules
 - launchers: each launcher module's `apps()` returns `App` (the store id it mints, location; the launcher's own name for the game where its records hold one: Steam, Epic, GOG) from local records. `scan` maps them to games by lower-cased store id (editions share one) and keeps one launcher install per game, of the store id the game's record lists first (Wand's preference), its picked one after it.

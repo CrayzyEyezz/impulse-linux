@@ -327,6 +327,8 @@ async fn switch(layer: WeakEntity<Layer>, hwnd: isize, mut asked: mpsc::Unbounde
                 // Alt-Tab to the game itself: back to it, as with the hotkey.
                 Some(front) if front == game => leave(&layer, hwnd, game, None, cx).await?,
                 Some(front) => leave(&layer, hwnd, front, Some(game), cx).await?,
+                // Alt-tab can withdraw the fullscreen window and leave it active, so nothing lists it.
+                None if !topmost::is_viewable(hwnd) => leave(&layer, hwnd, game, None, cx).await?,
                 None => {}
             },
             (Mode::Window { armed: Some(game) }, Ask::Foreground) => {
@@ -372,20 +374,32 @@ async fn enter(layer: &WeakEntity<Layer>, hwnd: isize, game: isize, size: Option
 /// or the game itself, which gets the input back.
 async fn leave(layer: &WeakEntity<Layer>, hwnd: isize, below: isize, armed: Option<isize>, cx: &mut AsyncWindowContext) -> Result<()> {
     topmost::cloak(hwnd, true);
-    topmost::lower(hwnd, Some(below));
-    layer.update_in(cx, |layer, window, cx| {
-        layer.exclusive = false;
-        layer.turn(Mode::Window { armed }, window, cx);
-        // The HUD's minimap is due as the window goes: told after the reveal, it would show a gap.
+    let result = async {
+        topmost::lower(hwnd, Some(below));
+        layer.update_in(cx, |layer, window, cx| {
+            layer.exclusive = false;
+            layer.turn(Mode::Window { armed }, window, cx);
+            // The HUD's minimap is due as the window goes: told after the reveal, it would show a gap.
+            if armed.is_none() {
+                layer.seen(Some(below), cx);
+            }
+        })?;
+        // A toggle inverts fullscreen when the window manager already cleared it, and the window vanishes.
+        #[cfg(not(windows))]
+        topmost::set_fullscreen(hwnd, false);
+        fullscreen(false, cx).await?;
         if armed.is_none() {
-            layer.seen(Some(below), cx);
+            topmost::give_back(below);
         }
-    })?;
-    fullscreen(false, cx).await?;
-    if armed.is_none() {
-        topmost::give_back(below);
+        reveal(hwnd, cx).await
     }
-    reveal(hwnd, cx).await
+    .await;
+    if result.is_err() {
+        #[cfg(not(windows))]
+        topmost::set_fullscreen(hwnd, false);
+        topmost::cloak(hwnd, false);
+    }
+    result
 }
 
 /// Over the game the window draws only the overlay. gpui-component paints the theme's background under the content.

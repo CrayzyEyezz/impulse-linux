@@ -11,11 +11,22 @@ use client::{
 #[cfg(not(windows))]
 use gpui_kit::WindowDecorations;
 use gpui_kit::{AppContext as _, TitlebarOptions, WindowOptions, px, size};
+#[cfg(not(windows))]
+use gpui_kit::{GraphicalEnvironment, WindowingRequest};
 use model::SourceId;
 use shell::Root;
 use wand::Wand;
 
 use self::plugins::Host;
+
+#[cfg(not(windows))]
+fn windowing() -> WindowingRequest {
+    let mut environment = GraphicalEnvironment::detect();
+    if environment.x11_display.as_ref().is_some_and(|display| !display.is_empty()) {
+        environment.wayland_display = None;
+    }
+    WindowingRequest::Windowed(environment)
+}
 
 fn data_dir() -> PathBuf {
     #[cfg(windows)]
@@ -77,7 +88,11 @@ fn main() {
     let store = ::plugins::Store::new(paths.plugins(), paths.plugin_lock(), paths.plugin_cache());
     let plugins = Arc::new(client::plugins::Plugins::new(Arc::new(Host(store)), registry.clone()));
     plugins.start();
-    gpui_kit::application().with_assets(shell::Assets).run(move |cx| {
+    let app = gpui_kit::application().with_assets(shell::Assets);
+    // Keys, the overlay and the title bar speak X11, so an X display (Xorg or XWayland) wins over Wayland.
+    #[cfg(not(windows))]
+    let app = app.with_windowing(windowing());
+    app.run(move |cx| {
         gpui_kit::init(cx);
         shell::init(&data_dir, registry.clone(), cx);
         // Where the window was last time, else centered.

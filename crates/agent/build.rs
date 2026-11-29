@@ -39,6 +39,10 @@ fn mingw(arch: &str) -> Option<PathBuf> {
             }
         }
     }
-    let brew = PathBuf::from("/home/linuxbrew/.linuxbrew/bin").join(name);
-    brew.is_file().then_some(brew)
+    let mut prefixes = vec![PathBuf::from("/usr/bin"), PathBuf::from("/usr/local/bin"), PathBuf::from("/opt/homebrew/bin")];
+    if let Some(home) = env::var_os("HOME") {
+        prefixes.push(PathBuf::from(home).join(".linuxbrew/bin"));
+    }
+    prefixes.push(PathBuf::from("/home/linuxbrew/.linuxbrew/bin"));
+    prefixes.into_iter().map(|dir| dir.join(&name)).find(|candidate| candidate.is_file())
 }
