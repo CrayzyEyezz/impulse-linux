@@ -2,6 +2,11 @@
 //! live and dropped when it ends. The in-game HUD (`Layer`) and `Glance` draw their layers on it; whatever fails
 //! leaves them over the game.
 
+#[cfg(windows)]
+use std::{
+    cell::{Cell, RefCell},
+    rc::Weak,
+};
 use std::{
     rc::Rc,
     sync::Arc,
@@ -57,6 +62,63 @@ pub struct InGame {
     ready: bool,
     size: Option<(u32, u32)>,
     reader: Option<Task<()>>,
+    // The canvas's: a shot of an older canvas never touches the current one.
+    #[cfg(windows)]
+    veil: Option<Rc<Veil>>,
+}
+
+/// A canvas's layers hidden while shots of the game are taken (`shots`); each running mirror's last frame shows its
+/// layer again after the last.
+#[cfg(windows)]
+struct Veil {
+    layers: Weak<dyn Layers>,
+    shots: Cell<u32>,
+    last: RefCell<Vec<(u32, Rect, Texture)>>,
+}
+
+/// A shot of the game under way: its canvas's layers show again once the last is dropped, whatever ended it.
+#[cfg(windows)]
+pub(super) struct Veiled(Rc<Veil>);
+
+/// Linux takes the shot with the overlay still up: there are no canvas layers to hide.
+#[cfg(not(windows))]
+pub(super) struct Veiled;
+
+#[cfg(windows)]
+impl Drop for Veiled {
+    fn drop(&mut self) {
+        let Veiled(veil) = self;
+        veil.shots.set(veil.shots.get() - 1);
+        let Some(layers) = veil.layers.upgrade().filter(|_| veil.shots.get() == 0) else { return };
+        for &(layer, rect, texture) in veil.last.borrow().iter() {
+            layers.show(layer, rect, texture);
+        }
+    }
+}
+
+#[cfg(windows)]
+impl Veil {
+    /// Keeps `layer`'s frame: whether it may show now.
+    fn keep(&self, layer: u32, rect: Rect, texture: Texture) -> bool {
+        let mut last = self.last.borrow_mut();
+        last.retain(|(kept, ..)| *kept != layer);
+        last.push((layer, rect, texture));
+        self.shots.get() == 0
+    }
+}
+
+/// Held by a mirror's callback: its layer's last frame goes with it.
+#[cfg(windows)]
+struct Mirrored {
+    layer: u32,
+    veil: Rc<Veil>,
+}
+
+#[cfg(windows)]
+impl Drop for Mirrored {
+    fn drop(&mut self) {
+        self.veil.last.borrow_mut().retain(|(layer, ..)| *layer != self.layer);
+    }
 }
 
 impl EventEmitter<InGameEvent> for InGame {}
@@ -101,6 +163,8 @@ impl InGame {
             ready: false,
             size: None,
             reader,
+            #[cfg(windows)]
+            veil: None,
         }
     }
 
@@ -135,19 +199,42 @@ impl InGame {
     /// after the first one.
     #[cfg(windows)]
     pub(super) fn frames(&self, layer: u32, (x, y): (i32, i32), first: impl FnOnce() + 'static) -> Option<Box<dyn FnMut(MirrorFrame)>> {
-        let layers = Rc::downgrade(self.layers.as_ref()?);
+        let (layers, veil) = (Rc::downgrade(self.layers.as_ref()?), self.veil.clone()?);
+        let mirrored = Mirrored { layer, veil };
         let mut first = Some(first);
         Some(Box::new(move |MirrorFrame { handle, width, height, adapter }| {
             let Some(layers) = layers.upgrade() else { return };
-            layers.show(layer, Rect { x, y, width, height }, Texture { handle, width, height, adapter });
+            let (rect, texture) = (Rect { x, y, width, height }, Texture { handle, width, height, adapter });
+            if !mirrored.veil.keep(layer, rect, texture) {
+                return;
+            }
+            layers.show(layer, rect, texture);
             if let Some(first) = first.take() {
                 first();
             }
         }))
     }
 
+    /// Hides the canvas's layers for a shot of the game; none without a canvas.
     #[cfg(windows)]
+    pub(super) fn veil(&self) -> Option<Veiled> {
+        let (layers, veil) = (self.layers.as_ref()?, self.veil.as_ref()?);
+        veil.shots.set(veil.shots.get() + 1);
+        // Every layer: one whose mirror is being replaced still shows its old frame.
+        for layer in [HUD_LAYER, GLANCE_LAYER] {
+            layers.hide(layer);
+        }
+        Some(Veiled(veil.clone()))
+    }
+
+    /// Hides nothing: Linux has no canvas layers to take out of a shot.
+    #[cfg(not(windows))]
+    pub(super) fn veil(&self) -> Option<Veiled> {
+        None
+    }
+
     /// A window's cursor callback: the cursor it wants shows over `layer` in the game.
+    #[cfg(windows)]
     pub(super) fn cursors(&self, layer: u32) -> Option<Box<dyn FnMut(CursorStyle)>> {
         let layers = Rc::downgrade(self.layers.as_ref()?);
         Some(Box::new(move |style| {
@@ -213,6 +300,10 @@ impl InGame {
         self.generation += 1;
         let had = self.layers.take().is_some();
         (self.ready, self.size) = (false, None);
+        #[cfg(windows)]
+        {
+            self.veil = None;
+        }
         if had {
             cx.emit(InGameEvent::Gone);
         }
@@ -224,7 +315,13 @@ impl InGame {
             // Not a game its source draws in, or another host holds the overlay: the HUD stays over the game.
             Err(failure) => return log::debug!("no in-game overlay: {:?}", failure.kind),
         };
-        self.layers = Some(layers.into());
+        let layers: Rc<dyn Layers> = layers.into();
+        #[cfg(windows)]
+        {
+            let last = RefCell::default();
+            self.veil = Some(Rc::new(Veil { layers: Rc::downgrade(&layers), shots: Cell::new(0), last }));
+        }
+        self.layers = Some(layers);
         self.reader = Some(cx.spawn(async move |in_game, cx| {
             while let Some(event) = events.next().await {
                 if in_game.update(cx, |in_game, cx| in_game.canvas_event(generation, event, cx)).is_err() {
