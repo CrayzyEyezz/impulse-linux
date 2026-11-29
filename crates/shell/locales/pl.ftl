@@ -78,12 +78,12 @@ disclaimer-title = ZANIM ZACZNIESZ
 disclaimer-body = Impulse to nieoficjalny klient { $sources }. Korzysta z plików aplikacji zainstalowanej na tym komputerze i z jej aktywnej sesji, by pobrać z serwisu gry i trainery przypisane do konta. Impulse nie prosi o hasło. Dane konta nie opuszczają komputera poza zapytaniami do serwisu. Impulse nie jest powiązany z serwisem i nie ma jego poparcia. Za używanie trainerów w grach online można dostać bana. Korzystanie z nich jest na własne ryzyko.
 disclaimer-accept = ZGADZAM SIĘ
 disclaimer-exit = WYJDŹ
-signed-out-title = BŁĄD LOGOWANIA
-signed-out-body = Nie udało się zalogować do { $sources }. Przed ponowną próbą sprawdź połączenie z internetem i upewnij się, że aplikacja jest zainstalowana na tym komputerze i ma aktywną sesję. Bez logowania Impulse nie może wczytać trainerów.
-signed-out-retry = PONÓW PRÓBĘ
+signed-out-title = WITAMY W IMPULSE
+signed-out-body = Zaloguj się do { $sources }, aby kontynuować. Naciśnij przycisk, aby otworzyć stronę logowania w przeglądarce.
+signed-out-retry = OTWÓRZ W PRZEGLĄDARCE
 signed-out-why = Powód: { $why }
-signed-out-trying = Logowanie…
-signed-out-close = ZAMKNIJ
+signed-out-trying = Otwieranie przeglądarki i oczekiwanie na logowanie…
+signed-out-close = ANULUJ
 
 ## Library
 

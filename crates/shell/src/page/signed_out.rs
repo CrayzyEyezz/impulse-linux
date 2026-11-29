@@ -26,6 +26,7 @@ pub struct SignedOut {
     // Closed by the user, until the next start.
     dismissed: bool,
     shown: bool,
+    attempted: bool,
     focus: FocusHandle,
 }
 
@@ -40,7 +41,7 @@ impl SignedOut {
         cx.observe_in(&account, window, |view, _, window, cx| view.sync(window, cx)).detach();
         // The disclaimer comes first: this one shows when it is accepted.
         cx.observe_in(&disclaimer, window, |view, _, window, cx| view.sync(window, cx)).detach();
-        Self { account, disclaimer, registry, dismissed: false, shown: false, focus: cx.focus_handle() }
+        Self { account, disclaimer, registry, dismissed: false, shown: false, attempted: false, focus: cx.focus_handle() }
     }
 
     pub fn is_open(&self, cx: &App) -> bool {
@@ -63,6 +64,7 @@ impl SignedOut {
     }
 
     fn retry(&mut self, cx: &mut Context<Self>) {
+        self.attempted = true;
         self.account.update(cx, |account, cx| account.reload(cx));
     }
 }
@@ -78,10 +80,14 @@ impl Render for SignedOut {
         ];
         // A retry that fails again changes nothing else: the line shows it was tried.
         let account = self.account.read(cx);
-        let status = match (account.trying(), account.failure()) {
-            (true, _) => Some((t(cx, key::SIGNED_OUT_TRYING), DIM)),
-            (false, Some(failure)) => Some((failed(cx, key::SIGNED_OUT_WHY, failure), WARN)),
-            (false, None) => None,
+        let status = if self.attempted {
+            match (account.trying(), account.failure()) {
+                (true, _) => Some((t(cx, key::SIGNED_OUT_TRYING), DIM)),
+                (false, Some(failure)) => Some((failed(cx, key::SIGNED_OUT_WHY, failure), WARN)),
+                (false, None) => None,
+            }
+        } else {
+            None
         };
         let text = v_flex()
             .gap(px(12.))

@@ -23,7 +23,7 @@ What the UI, a run and the sources share, in no source's terms: data and traits,
 
 ## Rules
 - A snapshot stream yields `Cached(Option)` first, then `Fresh(Result)` only when the copy was missing or stale. An `Err` keeps the cached value: a consumer never clears on it.
-- `Rule::matches` is case-insensitive. `image` is a whole-name path suffix (`*` inside one name); without it the install folder or one of its `alternates` is a prefix at a `\` boundary (a folder's `/` read as `\`). The glob stays iterative and bounded: the pattern is remote data. `Target::takes` is Wand's: a quoted program name cut, the rest trimmed, then a case-sensitive `contains`; an unquoted line is searched whole.
+- `Rule::matches` is case-insensitive and reads `\` and `/` alike, so Windows, Steam's slashed and Proton's Linux paths all match. `image` is a whole-name path suffix (`*` inside one name); without it the install folder or one of its `alternates` is a prefix at a separator boundary. The glob stays iterative and bounded: the pattern is remote data. `Target::takes` is Wand's: a quoted program name cut, the rest trimmed, then a case-sensitive `contains`; an unquoted line is searched whole.
 - `Process` is pid and creation time together. `Attach::attach` refuses a process that is no longer the one given.
 - `Runner::prepare` runs before the game is looked for and refuses what cannot run.
 - `Plan::runner` runs exactly the cheat list of the `Trainer` that holds it. An implementer builds both from one value.

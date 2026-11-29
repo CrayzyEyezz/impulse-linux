@@ -213,6 +213,7 @@ impl Glance {
     }
 
     /// The frames of the window go into the game at `at`, a place in its client area.
+    #[cfg(windows)]
     fn mirror(&mut self, at: (i32, i32), cx: &mut App) {
         let (delivered, wake) = (self.delivered.clone(), self.wake.clone());
         let first = move || {
@@ -229,10 +230,16 @@ impl Glance {
             .ok();
     }
 
+    #[cfg(not(windows))]
+    fn mirror(&mut self, _at: (i32, i32), _cx: &mut App) {}
+
     fn unmirror(&mut self, cx: &mut App) {
         self.mirrored = None;
         if let Some(hud) = &self.hud {
+            #[cfg(windows)]
             hud.window.update(cx, |_, window, _| window.mirror_frames(None)).ok();
+            #[cfg(not(windows))]
+            let _ = hud;
         }
         if let Some(layers) = self.in_game.read(cx).layers() {
             layers.hide(GLANCE_LAYER);

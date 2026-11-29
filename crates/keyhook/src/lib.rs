@@ -2,12 +2,21 @@
 //! keyboard and mouse hook, for every hotkey of the app. A trigger is a `model::Chord` or a `Key`.
 
 mod capture;
-mod hook;
 mod key;
 mod matcher;
+
+#[cfg(windows)]
+mod hook;
+#[cfg(not(windows))]
+mod linux;
+#[cfg(windows)]
 mod mouse;
 
 pub use capture::{Capture, Outcome, Step};
-pub use hook::{Hook, Stroke, caps_lock, foreground_pid};
 pub use key::{Key, Modifiers};
 pub use matcher::{Binding, Matcher, Trigger};
+
+#[cfg(windows)]
+pub use hook::{Hook, Stroke, caps_lock, foreground_pid};
+#[cfg(not(windows))]
+pub use linux::{Hook, Stroke, caps_lock, foreground_pid};

@@ -18,5 +18,7 @@ cbc = { workspace = true, features = ["alloc"] }
 log.workspace = true
 serde = { workspace = true, features = ["derive"] }
 serde_json.workspace = true
+
+[target.'cfg(windows)'.dependencies]
 windows-registry.workspace = true
 windows-sys = { workspace = true, features = ["Win32_Security_Cryptography", "Win32_Storage_FileSystem", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }

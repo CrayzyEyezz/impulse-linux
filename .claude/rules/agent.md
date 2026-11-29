@@ -1,11 +1,12 @@
 ---
 paths:
   - "crates/agent/**"
+  - "crates/agent-helper/**"
 ---
 
 # agent
 
-The game's process: find it, check what may enter it, load a DLL into it, start an export. Windows, x64 and x86 (WOW64) targets.
+The game's process: find it, check what may enter it, load a DLL into it, start an export. Windows, x64 and x86 (WOW64) targets; Linux finds processes and leaves injection to a Proton-prefix helper.
 
 ## Surface
 - `settled(&Rule)`: the matching process its `Pick` names running now, waited for while younger than `minimum_age`; `None` once nothing matches. Ranked before the age is checked: a small old helper in the folder is not taken for a game still starting up. With `Target::arguments`, only a process whose path matches has its command line read, through a verified handle; one unreadable does not match. Age, working set and command lines never leave the crate.
@@ -22,6 +23,7 @@ The game's process: find it, check what may enter it, load a DLL into it, start 
 - `elevated()`: this process runs as administrator (`app` marks it in the title bar).
 - `serve_elevated(publishers)`: first thing in the host's `main`. `Some(exit code)` when the command line asks for an elevated load; else makes this executable the one a denied `load` starts elevated.
 - `Image::unchecked`: tests only.
+- Linux: `settled`, `wait`, `of`, `x64` and `exit` read `/proc`; `created` is clock ticks since boot, not Windows 100 ns ticks. `load`, `map`, `signaled`, `suspend`, `resume`, `signed` and `Image::open`/`Program::open` are `Unsupported`; `idle` is false.
 
 ## Rules
 - A process is its `Process` (pid, image path, creation time), never a pid alone: a reused pid has another time. Every remote operation first opens a handle and calls `process::verify` on it. `load` does it before any remote step, then refuses an image of the other architecture; new operations do the same.
@@ -42,4 +44,5 @@ The game's process: find it, check what may enter it, load a DLL into it, start 
 - `ShellExecuteExW` with `runas` returns once the prompt is answered; `ERROR_CANCELLED` is a declined one.
 
 ## New code
+- A Proton game's Linux image is Wine, not the game: `of` takes the program `.exe` (a `Z:` path maps under `/`, any other letter through the prefix's `dosdevices`), and `c:\windows\system32\steam.exe` is the shim, not the game. Rule paths may be Windows or Linux. `guest` is that process as Wine lists it; `Process.pid` stays the Linux one a helper is started from. `agent-helper` is the prefix executable: `serve_elevated(WAND_PUBLISHERS)`. Before it loads a trainer DLL it maps `trust_shim` into that process. The shim is not an `Image`: when Wine has no `CERT_SHA256_HASH_PROP_ID` it returns the SHA-256 of the encoded certificate, and TrainerLib still checks the signature and its pinned hash.
 - Memory operations go in `agent::memory` (plan phase 5): data in, data out, identity-checked like `load`.

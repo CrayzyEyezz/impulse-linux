@@ -33,7 +33,7 @@ pub fn owners<'a>(games: &'a [Game], exe: &Path) -> Vec<(&'a Game, PathBuf)> {
         for entry in fs::read_dir(dir).into_iter().flatten().flatten() {
             let head = entry.file_name().to_string_lossy().to_lowercase();
             for game in by_head.get(&head).into_iter().flatten() {
-                let path = game.exe.as_deref().unwrap_or_default();
+                let path = game.exe.as_deref().unwrap_or_default().replace('\\', "/");
                 if dir.join(path).is_file() && seen.insert(&game.id) {
                     found.push((*game, dir.to_owned()));
                 }
@@ -67,8 +67,9 @@ mod tests {
     fn owners_are_found_above_the_executable() {
         let root = env::temp_dir().join(format!("impulse-custom-{}", std::process::id()));
         let bin = root.join("Binaries").join("Win64");
+        let exe = if cfg!(windows) { "Game.exe" } else { "game.exe" };
         fs::create_dir_all(&bin).unwrap();
-        fs::write(bin.join("Game.exe"), []).unwrap();
+        fs::write(bin.join(exe), []).unwrap();
         fs::write(root.join("GameAssembly.dll"), []).unwrap();
         let games = [
             game("deep", r"Binaries\Win64\game.exe"),
@@ -76,14 +77,17 @@ mod tests {
             game("other", r"Binaries\Win64\Other.exe"),
             crate::tests::game("none", None, &[]),
         ];
-        let found: Vec<_> = owners(&games, &bin.join("Game.exe")).into_iter().map(|(game, dir)| (game.id.id(), dir)).collect();
-        assert_eq!(found, [("deep", root.clone()), ("unity", root.clone())]);
+        let mut found: Vec<_> = owners(&games, &bin.join(exe)).into_iter().map(|(game, dir)| (game.id.id(), dir)).collect();
+        let mut expected = [("deep", root.clone()), ("unity", root.clone())];
+        found.sort();
+        expected.sort();
+        assert_eq!(found, expected);
 
-        let installed = install(&games[0], &bin.join("Game.exe")).unwrap();
+        let installed = install(&games[0], &bin.join(exe)).unwrap();
         assert_eq!(installed.location, root);
-        assert_eq!(installed.origin, Origin::Picked(bin.join("Game.exe")));
+        assert_eq!(installed.origin, Origin::Picked(bin.join(exe)));
         // Without its `exe` around, the picked file's folder is the install.
-        assert_eq!(install(&games[2], &bin.join("Game.exe")).unwrap().location, bin);
+        assert_eq!(install(&games[2], &bin.join(exe)).unwrap().location, bin);
         assert!(install(&games[0], &bin.join("Gone.exe")).is_none());
         fs::remove_dir_all(root).unwrap();
     }

@@ -4,7 +4,7 @@
 use std::{
     ffi::OsString,
     fs, io,
-    path::{Component, Path, PathBuf},
+    path::{Path, PathBuf},
     sync::{Condvar, Mutex, PoisonError},
     time::Duration,
 };
@@ -55,8 +55,10 @@ impl Proxy {
 
     /// The game's executable relative to the install folder.
     pub fn game(&self) -> String {
-        let folder = Path::new(&self.launcher).parent().unwrap_or(Path::new(""));
-        folder.join(&self.config.exe).to_string_lossy().into_owned()
+        match self.launcher.rsplit_once('\\') {
+            Some((folder, _)) => format!("{folder}\\{}", self.config.exe),
+            None => self.config.exe.clone(),
+        }
     }
 }
 
@@ -64,13 +66,10 @@ impl Proxy {
 /// rule matches whole names.
 fn inside(field: &str, path: &str, exe: bool) -> Result<String, String> {
     // Windows drops a name's trailing dots and spaces: the process would not match.
-    let name = |part| match part {
-        Component::Normal(name) => name.to_str().filter(|name| !name.ends_with(['.', ' '])),
-        _ => None,
-    };
-    let parts: Option<Vec<_>> = Path::new(path).components().map(name).collect();
+    let parts: Vec<_> = path.split(['\\', '/']).filter(|part| !part.is_empty()).collect();
+    let relative = !path.starts_with(['\\', '/']) && parts.iter().all(|part| *part != "." && *part != ".." && !part.ends_with(['.', ' ']));
     let typed = |path: &String| !path.is_empty() && !path.contains(':') && (!exe || path.to_ascii_lowercase().ends_with(".exe"));
-    let plain = parts.map(|parts| parts.join(r"\")).filter(typed);
+    let plain = relative.then(|| parts.join(r"\")).filter(typed);
     plain.ok_or_else(|| format!("launch.proxy.{field} '{path}' is not a file in the game's folder"))
 }
 

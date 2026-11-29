@@ -73,12 +73,12 @@ disclaimer-title = 开始之前
 disclaimer-body = Impulse 是为你自己的 { $sources } 账号和本地安装准备的第三方客户端。它通过该应用已在这台电脑上保存的登录状态登录，读取其文件夹里的文件，并代你向它的服务请求游戏和修改器。它从不索取你的密码，除这些请求之外，你的账号数据都留在这台电脑上。Impulse 与该服务的运营方没有隶属或授权关系。在联机游戏中使用修改器可能导致封号：风险自负。
 disclaimer-accept = 我同意
 disclaimer-exit = 退出
-signed-out-title = 登录失败
-signed-out-body = Impulse 无法登录 { $sources }。请确认它已安装、已在这台电脑上登录，并且网络正常，然后重试。在登录成功之前，修改器无法加载。
-signed-out-retry = 重试
+signed-out-title = 欢迎使用 IMPULSE
+signed-out-body = 请登录 { $sources } 以继续。按下按钮在浏览器中打开登录页面。
+signed-out-retry = 在浏览器中打开
 signed-out-why = 原因：{ $why }
-signed-out-trying = 正在登录…
-signed-out-close = 关闭
+signed-out-trying = 正在打开浏览器并等待登录…
+signed-out-close = 取消
 
 ## Library
 

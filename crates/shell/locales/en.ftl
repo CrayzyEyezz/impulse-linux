@@ -73,12 +73,12 @@ disclaimer-title = BEFORE YOU START
 disclaimer-body = Impulse is an unofficial client for your own { $sources } account and install. It signs in through the session that app already has on this PC, uses the files in its folder and asks the service for your games and trainers on your behalf. It never asks for your password, and your account data stays on this PC apart from those requests. Impulse is not affiliated with or endorsed by the service. Trainers can get you banned in online games: use them at your own risk.
 disclaimer-accept = I AGREE
 disclaimer-exit = EXIT
-signed-out-title = SIGN-IN FAILED
-signed-out-body = Impulse could not sign in to { $sources }. Make sure it is installed and signed in on this PC and that you are online, then try again. Trainers cannot load until it works.
-signed-out-retry = TRY AGAIN
+signed-out-title = WELCOME TO IMPULSE
+signed-out-body = Please log in to { $sources } to continue. Press the button to open the login page in your browser.
+signed-out-retry = OPEN IN BROWSER
 signed-out-why = Reason: { $why }
-signed-out-trying = Signing in…
-signed-out-close = CLOSE
+signed-out-trying = Opening browser and waiting for login…
+signed-out-close = CANCEL
 
 ## Library
 

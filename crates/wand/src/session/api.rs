@@ -27,7 +27,15 @@ fn target(method: &str, path: &str) -> String {
 }
 
 fn request(method: &str, path: &str, bearer: Option<&str>, form: Option<&[(&str, &str)]>) -> Request {
-    let mut headers = vec![("Accept".to_owned(), "application/json".to_owned())];
+    let mut headers =
+        vec![("Accept".to_owned(), "application/json".to_owned()), ("Accept-Language".to_owned(), "en-US,en;q=0.9".to_owned())];
+    if path.starts_with("/v3/games/") && path.contains("/trainer?") {
+        headers.push(("X-Super-Properties".to_owned(), "e30=".to_owned()));
+    }
+    #[cfg(not(windows))]
+    if path == "/auth/token" {
+        headers.push(("User-Agent".to_owned(), format!("Impulse/{} Wand/0.0.0", env!("CARGO_PKG_VERSION"))));
+    }
     if let Some(token) = bearer {
         headers.push(("Authorization".to_owned(), format!("Bearer {token}")));
     }
@@ -59,10 +67,15 @@ pub(super) fn is_unauthorized(e: &anyhow::Error) -> bool {
     e.downcast_ref::<HttpError>().is_some_and(|h| h.0 == 401)
 }
 
+fn challenged(body: &str) -> bool {
+    body.contains("Just a moment") || body.contains("cf-challenge") || body.contains("challenges.cloudflare.com")
+}
+
 fn parse<T: DeserializeOwned>(status: u16, body: &str, expect: u16) -> Result<T> {
     if !(200..300).contains(&status) {
         let kind = match status {
-            401 | 403 => FailureKind::SignedOut,
+            401 | 403 if !challenged(body) => FailureKind::SignedOut,
+            403 => FailureKind::Internal,
             404 => FailureKind::NotFound,
             _ => FailureKind::Internal,
         };
@@ -109,5 +122,20 @@ mod tests {
         assert!(has("Accept", "application/json"));
         assert!(has("Authorization", "Bearer tok"));
         assert!(has("Content-Type", "application/x-www-form-urlencoded"));
+    }
+
+    #[test]
+    fn trainer_requests_identify_the_desktop_client() {
+        let req = request("GET", "/v3/games/143/trainer?locale=en-US&v=3", Some("tok"), None);
+        let has = |k: &str, v: &str| req.headers.iter().any(|(hk, hv)| hk == k && hv == v);
+        assert!(has("Accept-Language", "en-US,en;q=0.9"));
+        assert!(has("X-Super-Properties", "e30="));
+    }
+
+    #[test]
+    fn a_browser_challenge_is_not_a_sign_in_failure() {
+        let err = parse::<Value>(403, "<html><title>Just a moment...</title></html>", 200).unwrap_err();
+        assert_eq!(format!("{err:#}"), "Internal: HTTP 403");
+        assert!(!is_rejected(&err));
     }
 }

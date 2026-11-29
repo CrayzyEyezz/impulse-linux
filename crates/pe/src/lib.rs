@@ -104,6 +104,7 @@ mod tests {
     }
 
     // Any system DLL exports this; the RVA must point inside the image.
+    #[cfg(windows)]
     #[test]
     fn finds_an_export() {
         let dll = Path::new(r"C:\Windows\System32\kernel32.dll");

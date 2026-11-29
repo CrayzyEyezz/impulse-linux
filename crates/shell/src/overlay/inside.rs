@@ -4,7 +4,9 @@
 
 use anyhow::Result;
 use futures::{StreamExt, channel::mpsc};
-use gpui_kit::{AsyncWindowContext, Modifiers, WeakEntity};
+#[cfg(windows)]
+use gpui_kit::Modifiers;
+use gpui_kit::{AsyncWindowContext, WeakEntity};
 use model::CanvasEvent;
 use topmost::{Area, Away};
 
@@ -20,6 +22,7 @@ impl Layer {
         matches!(self.mode, Mode::Over { inside: Some(_), .. })
     }
 
+    #[cfg(windows)]
     /// The game the HUD takes keys in, while it is inside and ready.
     fn typing_into(&self) -> Option<isize> {
         match self.mode {
@@ -71,7 +74,9 @@ pub(super) async fn enter(
         // Before the first frame, so the layer is described with the input; the block waits for the layer.
         layers.interact(HUD_LAYER, true);
         layers.block(true);
+        #[cfg(windows)]
         window.mirror_frames(in_game.frames(HUD_LAYER, (0, 0), || {}));
+        #[cfg(windows)]
         window.mirror_cursor(in_game.cursors(HUD_LAYER));
         window.refresh();
         layer.typing = true;
@@ -97,8 +102,11 @@ pub(super) async fn leave(
     layer.update_in(cx, |layer, window, cx| {
         // First, so no key typed from now on lands in the window on its way out.
         layer.typing = false;
-        window.mirror_frames(None);
-        window.mirror_cursor(None);
+        #[cfg(windows)]
+        {
+            window.mirror_frames(None);
+            window.mirror_cursor(None);
+        }
         if let Some(layers) = layer.in_game.read(cx).layers() {
             layers.hide(HUD_LAYER);
             layers.block(false);
@@ -131,13 +139,21 @@ pub(super) async fn type_keys(
     mut keys: mpsc::UnboundedReceiver<HudKey>,
     cx: &mut AsyncWindowContext,
 ) -> Result<()> {
-    while let Some(HudKey { vk, scan, held }) = keys.next().await {
-        // A key queued before the HUD was ready or after it began to leave goes nowhere.
-        let Some(game) = layer.read_with(cx, |layer, _| layer.typing_into())? else { continue };
-        let modifiers = Modifiers { control: held.control, alt: held.alt, shift: held.shift, ..Modifiers::default() };
-        let keystroke = gpui_windows::keystroke_in(vk.into(), scan, modifiers, topmost::key_state(held), topmost::layout(game));
-        let Some(keystroke) = keystroke else { continue };
-        cx.update(|window, cx| window.dispatch_keystroke(keystroke, cx))?;
+    #[cfg(not(windows))]
+    let _ = (&layer, &cx);
+    while let Some(key) = keys.next().await {
+        #[cfg(windows)]
+        {
+            let HudKey { vk, scan, held } = key;
+            // A key queued before the HUD was ready or after it began to leave goes nowhere.
+            let Some(game) = layer.read_with(cx, |layer, _| layer.typing_into())? else { continue };
+            let modifiers = Modifiers { control: held.control, alt: held.alt, shift: held.shift, ..Modifiers::default() };
+            let keystroke = gpui_windows::keystroke_in(vk.into(), scan, modifiers, topmost::key_state(held), topmost::layout(game));
+            let Some(keystroke) = keystroke else { continue };
+            cx.update(|window, cx| window.dispatch_keystroke(keystroke, cx))?;
+        }
+        #[cfg(not(windows))]
+        let _ = key;
     }
     Ok(())
 }
@@ -154,7 +170,7 @@ pub(super) fn fit(hwnd: isize, game: isize, size: Option<(u32, u32)>) {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, windows))]
 mod tests {
     use super::*;
 

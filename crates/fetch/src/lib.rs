@@ -48,9 +48,21 @@ pub(crate) fn edge_of(status: u16, headers: &ureq::http::HeaderMap) -> String {
 
 /// Blocking GET; `etag` makes it conditional (304 has an empty body).
 pub fn get(url: &str, etag: Option<&str>) -> Result<Response> {
+    call(url, etag, None)
+}
+
+/// [`get`] with `user_agent` in place of the client's.
+pub fn get_as(url: &str, etag: Option<&str>, user_agent: &str) -> Result<Response> {
+    call(url, etag, Some(user_agent))
+}
+
+fn call(url: &str, etag: Option<&str>, user_agent: Option<&str>) -> Result<Response> {
     let mut request = AGENT.get(url);
     if let Some(tag) = etag {
         request = request.header("If-None-Match", format!("\"{tag}\""));
+    }
+    if let Some(agent) = user_agent {
+        request = request.header("User-Agent", agent);
     }
     let mut response = request.call().with_context(|| format!("GET {url}"))?;
     let etag = etag_of(response.headers());
@@ -121,6 +133,15 @@ mod tests {
         let response = get(&url, Some("x")).unwrap();
         server.join().unwrap();
         assert_eq!((response.status, response.etag.as_deref(), response.body.len()), (304, Some("x"), 0));
+    }
+
+    #[test]
+    fn a_named_user_agent_replaces_the_clients() {
+        let (url, server) = serve(b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+        get_as(&url, None, "Browser/1").unwrap();
+        let asked = server.join().unwrap();
+        assert!(asked.contains("user-agent: browser/1"), "{asked}");
+        assert!(!asked.contains("user-agent: impulse"), "{asked}");
     }
 
     /// Serves one request with `answer`, giving back what was asked.

@@ -14,6 +14,7 @@ The installed games, from each launcher's own records, and the start of a game.
 - `launchers::page(&StoreId)`: the launcher's name and the URI of the game's page.
 - `launchers::store_link(&[String])`: the page to open for a game the user does not have (blocking: the registry); `store_name`: a store id's prefix as the app prints it (XBOX, EA, UBISOFT, else upper case).
 - `launchers::start(&Origin, location, app, arguments)`: starts the game through its launcher, or a picked executable (blocking); `arguments` are the trainer's for the game.
+- Linux: Steam's `libraryfolders.vdf` and `appmanifest_*.acf` replace the registry; a picked executable starts in its own folder, Steam by its client or `xdg-open`; other stores return `false`.
 
 ## Rules
 - launchers: each launcher module's `apps()` returns `App` (the store id it mints, location; the launcher's own name for the game where its records hold one: Steam, Epic, GOG) from local records. `scan` maps them to games by lower-cased store id (editions share one) and keeps one launcher install per game, of the store id the game's record lists first (Wand's preference), its picked one after it.
@@ -23,7 +24,7 @@ The installed games, from each launcher's own records, and the start of a game.
 - `store_link` takes links from a remote catalog: a store app's page route (`APP_PAGES`) only while Windows has a handler for its scheme (`HKCR\<scheme>` with `URL Protocol`), else an `https://` page on a store's host (`WEB_STORES`); never another scheme, route or host, nor one with a space, a quote, a backtick or any of `<>\^{|}`.
 - Only `xbox`, `ea` and `standalone` read the games. The others work from local records alone.
 - Launchers' files and registry are only read. Registry views: launchers write under `WOW6432Node` (`View::Wow32`), packaged apps are in the 64-bit view.
-- A picked executable that cannot be opened is `GameNotFound`, a launcher that cannot be started `LaunchFailed`.
+- A picked executable that cannot be opened is `GameNotFound`, a launcher that cannot be started `LaunchFailed`. On Linux `version::build` falls back to write time for `.p7x`, and `store_link` only takes a web page: no scheme handler is read.
 - `start` makes Wand's command per store (`start.rs`, its tests hold each); Steam first takes the launch option `appinfo.vdf` describes as without anti-cheat (`appinfo.rs`). A picked executable starts in its own folder. EA and standalone games are not started (a standalone launcher file is the catalog's: never run), nor is one whose launcher is missing or whose URI no program handles: `false`, a run waits for the user.
 - Only plain ids reach a URI or an argument: digits for GOG and Ubisoft, also `_` for Rockstar and `._-` for a package family; Epic's is percent-encoded; a GOG folder with a quote is refused. A launcher runs by its absolute path from its registry key (where Wand looks), through `ShellExecuteW` with the arguments apart: nothing a shell parses.
 - Only a number reaches a `steam://` URI: the id comes from a remote catalog. A bad id is an error, never a launch.

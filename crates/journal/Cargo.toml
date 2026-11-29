@@ -11,4 +11,6 @@ workspace = true
 chrono = { workspace = true, features = ["clock"] }
 futures.workspace = true
 log.workspace = true
+
+[target.'cfg(windows)'.dependencies]
 windows-registry.workspace = true

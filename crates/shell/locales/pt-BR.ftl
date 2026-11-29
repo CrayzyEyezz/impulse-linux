@@ -81,12 +81,12 @@ disclaimer-title = ANTES DE COMEÇAR
 disclaimer-body = O Impulse é um cliente não oficial que usa a instalação local de { $sources } e a conta que já está conectada neste PC. Ele lê os arquivos dessa instalação e consulta o serviço em nome da sua conta para buscar jogos e trainers. O Impulse nunca pede a senha, e os dados da conta só saem do PC nessas consultas. O serviço não tem vínculo com o Impulse nem o recomenda. Usar trainers em jogos online pode render banimento. Use por sua conta e risco.
 disclaimer-accept = CONCORDO
 disclaimer-exit = SAIR
-signed-out-title = FALHA NO LOGIN
-signed-out-body = O Impulse não conseguiu fazer login em { $sources }. Confira se o app está instalado, se a conta está conectada neste PC e se há conexão com a internet. Depois, tente de novo. Sem login, os trainers não carregam.
-signed-out-retry = TENTAR DE NOVO
+signed-out-title = BEM-VINDO AO IMPULSE
+signed-out-body = Faça login em { $sources } para continuar. Pressione o botão para abrir a página de login no navegador.
+signed-out-retry = ABRIR NO NAVEGADOR
 signed-out-why = Motivo: { $why }
-signed-out-trying = Entrando…
-signed-out-close = FECHAR
+signed-out-trying = Abrindo o navegador e aguardando o login…
+signed-out-close = CANCELAR
 
 ## Library
 

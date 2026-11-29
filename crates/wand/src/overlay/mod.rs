@@ -1,23 +1,39 @@
 //! Wand's overlay inside a game: its DLL from the install, loaded once per game process, which hooks the game's
 //! frames and dials our host for the textures to draw and sends the game's input over an interactive one back.
 
+#[cfg(windows)]
 mod host;
+#[cfg(not(windows))]
+mod linux;
+#[cfg(windows)]
 mod state;
+#[cfg_attr(not(windows), allow(dead_code, reason = "the Windows host is the only user of the overlay wire"))]
 mod wire;
 
+#[cfg(windows)]
 use std::sync::{Mutex, PoisonError};
 
+#[cfg(windows)]
 use agent::Image;
+#[cfg(windows)]
 use anyhow::{Context, Result, anyhow};
+#[cfg(windows)]
 use host::Load;
+#[cfg(windows)]
 use model::{Canvas, Failure, FailureKind, Process, Ref};
 
+#[cfg(windows)]
 use crate::{catalog::Marks, folder::Setting, install::PUBLISHERS};
 
+#[cfg(not(windows))]
+pub use linux::enter;
+
 // Two first `enter`s into one game must not both load the DLL.
+#[cfg(windows)]
 static LOADING: Mutex<()> = Mutex::new(());
 
 /// Blocking. `Unsupported` for a game Wand does not draw in, `Refused` while Wand's own host runs.
+#[cfg(windows)]
 pub fn enter(marks: &Marks, folder: &Setting, game: &Ref, process: &Process) -> Result<Canvas> {
     let unsupported = || Failure::new(FailureKind::Unsupported);
     if !marks.of(game.id()).overlay {
@@ -44,7 +60,7 @@ pub fn enter(marks: &Marks, folder: &Setting, game: &Ref, process: &Process) -> 
     Ok(host::bind(process.pid))
 }
 
-#[cfg(test)]
+#[cfg(all(test, windows))]
 mod tests {
     use std::{env, path::PathBuf, sync::mpsc, thread, time::Duration};
 

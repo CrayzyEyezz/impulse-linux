@@ -50,6 +50,7 @@ pub type Action = Arc<dyn Fn() + Send + Sync>;
 
 /// A key typed into the HUD inside the game, with the modifiers held as it went down.
 #[derive(Clone, Copy)]
+#[cfg_attr(not(windows), allow(dead_code, reason = "the Linux hook takes no keys"))]
 pub struct HudKey {
     pub vk: u8,
     pub scan: u16,

@@ -53,6 +53,12 @@ pub fn init(data_dir: &Path, registry: Arc<Registry>, cx: &mut App) {
 fn hwnd(window: &Window) -> Option<isize> {
     match HasWindowHandle::window_handle(window).map(|handle| handle.as_raw()) {
         Ok(RawWindowHandle::Win32(handle)) => Some(handle.hwnd.get()),
+        #[cfg(unix)]
+        Ok(RawWindowHandle::Xlib(handle)) => Some(handle.window as isize),
+        #[cfg(unix)]
+        Ok(RawWindowHandle::Xcb(handle)) => Some(handle.window.get() as isize),
+        #[cfg(unix)]
+        Ok(RawWindowHandle::Wayland(handle)) => Some(handle.surface.as_ptr() as isize),
         _ => None,
     }
 }

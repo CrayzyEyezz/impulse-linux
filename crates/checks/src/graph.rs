@@ -14,6 +14,7 @@ use crate::{root, verdict};
 /// Each package and the packages of ours it names, in any dependency section.
 const GRAPH: &[(&str, &[&str])] = &[
     ("agent", &["model", "pe"]),
+    ("agent-helper", &["agent"]),
     ("checks", &[]),
     ("client", &["agent", "disk", "fetch", "launchers", "model"]),
     ("disk", &[]),

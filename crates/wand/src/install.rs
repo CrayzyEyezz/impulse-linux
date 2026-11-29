@@ -8,13 +8,24 @@ use std::{
     time::SystemTime,
 };
 
-/// The signer of the service, the plugin and every trainer DLL.
-/// WeMod signs as WeMod LLC; older trainers carry its earlier name.
-pub const PUBLISHERS: &[&str] = &["WeMod LLC", "Daring Development Inc."];
+pub const PUBLISHERS: &[&str] = agent::WAND_PUBLISHERS;
 
+#[cfg(windows)]
 const TRAINERLIB: &str = r"resources\app.asar.unpacked\static\unpacked\trainerlib";
+#[cfg(not(windows))]
+const TRAINERLIB: &str = "resources/app.asar.unpacked/static/unpacked/trainerlib";
+#[cfg(windows)]
 const GAME_LAUNCHER: &str = r"resources\app.asar.unpacked\static\unpacked\auxiliary\GameLauncher.exe";
+#[cfg(not(windows))]
+const GAME_LAUNCHER: &str = "resources/app.asar.unpacked/static/unpacked/auxiliary/GameLauncher.exe";
+#[cfg(windows)]
 const OVERLAY: &str = r"resources\app.asar.unpacked\static\unpacked\overlay";
+#[cfg(not(windows))]
+const OVERLAY: &str = "resources/app.asar.unpacked/static/unpacked/overlay";
+#[cfg(windows)]
+const TRAINERS: &str = r"App\trainers";
+#[cfg(not(windows))]
+const TRAINERS: &str = "App/trainers";
 // Wand was WeMod: older installs live under the old name.
 const BRANDS: [&str; 2] = ["Wand", "WeMod"];
 // A folder picked inside an install (down to `trainerlib`) still means that install.
@@ -29,6 +40,11 @@ pub struct Install {
 }
 
 impl Install {
+    #[cfg(not(windows))]
+    pub(crate) fn runtime(root: PathBuf, version: Vec<u32>) -> Self {
+        Self { root, version }
+    }
+
     pub fn trainerlib(&self) -> PathBuf {
         self.root.join(TRAINERLIB)
     }
@@ -39,6 +55,7 @@ impl Install {
     }
 
     /// The DLL that draws Wand's overlay inside a game of that architecture.
+    #[cfg_attr(not(windows), allow(dead_code, reason = "the overlay DLL is used by the Windows host"))]
     pub fn overlay(&self, x64: bool) -> PathBuf {
         self.root.join(OVERLAY).join(if x64 { "overlay_game_x64.dll" } else { "overlay_game.dll" })
     }
@@ -53,7 +70,13 @@ impl Install {
 
 /// Every installed version of every brand, newest first.
 pub fn installs() -> Vec<Install> {
-    let Some(local) = env::var_os("LOCALAPPDATA") else {
+    #[cfg(windows)]
+    let local = env::var_os("LOCALAPPDATA");
+    #[cfg(not(windows))]
+    let local = env::var_os("LOCALAPPDATA")
+        .or_else(|| env::var_os("XDG_DATA_HOME"))
+        .or_else(|| env::var_os("HOME").map(|home| PathBuf::from(home).join(".local").join("share").into_os_string()));
+    let Some(local) = local else {
         return Vec::new();
     };
     installs_in(Path::new(&local))
@@ -61,10 +84,16 @@ pub fn installs() -> Vec<Install> {
 
 /// The folders where Wand keeps the trainer DLLs it downloaded, one per brand.
 pub fn trainer_caches() -> Vec<PathBuf> {
-    let Some(roaming) = env::var_os("APPDATA") else {
+    #[cfg(windows)]
+    let roaming = env::var_os("APPDATA");
+    #[cfg(not(windows))]
+    let roaming = env::var_os("APPDATA")
+        .or_else(|| env::var_os("XDG_DATA_HOME"))
+        .or_else(|| env::var_os("HOME").map(|home| PathBuf::from(home).join(".local/share").into_os_string()));
+    let Some(roaming) = roaming else {
         return Vec::new();
     };
-    BRANDS.iter().map(|brand| Path::new(&roaming).join(brand).join(r"App\trainers")).collect()
+    BRANDS.iter().map(|brand| Path::new(&roaming).join(brand).join(TRAINERS)).collect()
 }
 
 /// Wand's service and plugin in `trainerlib` for a trainer of that architecture.
@@ -146,7 +175,7 @@ mod tests {
     fn wands_trainer_downloads_are_under_each_brands_roaming_folder() {
         let caches = trainer_caches();
         assert_eq!(caches.len(), BRANDS.len());
-        assert!(caches.iter().zip(BRANDS).all(|(dir, brand)| dir.ends_with(Path::new(brand).join(r"App\trainers"))));
+        assert!(caches.iter().zip(BRANDS).all(|(dir, brand)| dir.ends_with(Path::new(brand).join(TRAINERS))));
     }
 
     fn install(root: &Path, folder: &str, complete: bool) -> PathBuf {

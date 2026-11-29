@@ -73,12 +73,12 @@ disclaimer-title = BEVOR ES LOSGEHT
 disclaimer-body = Impulse ist ein inoffizieller Client für { $sources }. Er nutzt die vorhandene Anmeldung und die Dateien der Original-App auf diesem PC, um Spiele und Trainer für das angemeldete Konto abzurufen. Impulse fragt nie nach dem Passwort. Abgesehen von diesen Anfragen bleiben die Kontodaten auf diesem PC. Impulse ist nicht mit dem Anbieter verbunden und wird von ihm nicht unterstützt. Wer in Online-Spielen Trainer nutzt, riskiert einen Bann. Nutzung auf eigenes Risiko.
 disclaimer-accept = ICH STIMME ZU
 disclaimer-exit = BEENDEN
-signed-out-title = ANMELDUNG FEHLGESCHLAGEN
-signed-out-body = Impulse konnte sich nicht bei { $sources } anmelden. Die App muss auf diesem PC installiert sein. Dort anmelden, die Internetverbindung prüfen und es erneut versuchen. Erst dann kann Impulse Trainer laden.
-signed-out-retry = NOCH MAL
+signed-out-title = WILLKOMMEN BEI IMPULSE
+signed-out-body = Bitte melde dich bei { $sources } an, um fortzufahren. Drücke die Taste, um die Anmeldeseite im Browser zu öffnen.
+signed-out-retry = IM BROWSER ÖFFNEN
 signed-out-why = Grund: { $why }
-signed-out-trying = Anmeldung…
-signed-out-close = SCHLIESSEN
+signed-out-trying = Browser wird geöffnet und auf die Anmeldung gewartet…
+signed-out-close = ABBRECHEN
 
 ## Library
 

@@ -73,12 +73,12 @@ disclaimer-title = BAŞLAMADAN ÖNCE
 disclaimer-body = Impulse, kendi { $sources } hesabınla ve bilgisayarındaki kurulumla çalışan resmî olmayan bir istemci. Bu bilgisayarda zaten açık olan oturumu ve uygulama klasöründeki dosyaları kullanır. Oyunlarını ve trainerlarını senin adına servisten alır. Parolanı asla istemez. Bu istekler dışında hesap verilerin bilgisayarında kalır. Impulse'un servisle resmî bir bağı yok ve servis tarafından onaylanmış değil. Online oyunlarda trainer kullanırsan ban yiyebilirsin. Risk sana ait.
 disclaimer-accept = KABUL EDİYORUM
 disclaimer-exit = ÇIK
-signed-out-title = GİRİŞ YAPILAMADI
-signed-out-body = Impulse { $sources } hesabına giriş yapamadı. Uygulamanın bu bilgisayarda kurulu olduğunu, oturumunun açık olduğunu ve internete bağlı olduğunu kontrol edip tekrar dene. Giriş yapmadan trainerlar yüklenmez.
-signed-out-retry = YENİDEN DENE
+signed-out-title = IMPULSE'E HOŞ GELDİNİZ
+signed-out-body = Devam etmek için { $sources } hesabınıza giriş yapın. Giriş sayfasını tarayıcıda açmak için düğmeye basın.
+signed-out-retry = TARAYICIDA AÇ
 signed-out-why = Neden: { $why }
-signed-out-trying = Giriş yapılıyor…
-signed-out-close = KAPAT
+signed-out-trying = Tarayıcı açılıyor ve giriş bekleniyor…
+signed-out-close = İPTAL
 
 ## Library
 

@@ -24,7 +24,6 @@ anyhow.workspace = true
 blocking.workspace = true
 futures.workspace = true
 gpui-kit.workspace = true
-gpui-pre-windows.workspace = true
 image = { workspace = true, features = ["webp", "png", "jpeg"] }
 log.workspace = true
 qrcodegen.workspace = true
@@ -33,3 +32,6 @@ rustc-hash.workspace = true
 serde = { workspace = true, features = ["derive"] }
 serde_json.workspace = true
 unicode-segmentation.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+gpui-pre-windows.workspace = true

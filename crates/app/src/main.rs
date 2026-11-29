@@ -15,7 +15,28 @@ use wand::Wand;
 
 use self::plugins::Host;
 
+fn data_dir() -> PathBuf {
+    #[cfg(windows)]
+    {
+        PathBuf::from(env::var_os("LOCALAPPDATA").expect("LOCALAPPDATA is set on Windows")).join("Impulse")
+    }
+    #[cfg(not(windows))]
+    {
+        let root = env::var_os("XDG_DATA_HOME")
+            .filter(|value| !value.is_empty())
+            .map(PathBuf::from)
+            .or_else(|| env::var_os("HOME").map(|home| PathBuf::from(home).join(".local/share")))
+            .unwrap_or_else(|| PathBuf::from(".local/share"));
+        root.join("impulse")
+    }
+}
+
 fn main() {
+    let data_dir = data_dir();
+    #[cfg(not(windows))]
+    if wand::take_launch_callback(&data_dir, env::args().skip(1)) {
+        return;
+    }
     // A copy started elevated for a game run as administrator: it loads the DLL and exits.
     if let Some(code) = agent::serve_elevated(Wand::PUBLISHERS) {
         std::process::exit(code);
@@ -25,7 +46,8 @@ fn main() {
     if !tray::claim(updater::restarted()) {
         return;
     }
-    let data_dir = PathBuf::from(env::var_os("LOCALAPPDATA").expect("LOCALAPPDATA is set on Windows")).join("Impulse");
+    #[cfg(not(windows))]
+    wand::register_oauth_handler(&data_dir);
     journal::init(&data_dir);
     if let Ok(exe) = env::current_exe() {
         updater::cleanup(&exe);

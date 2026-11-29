@@ -12,6 +12,7 @@ use std::{
 
 use anyhow::{Context, Result, anyhow, ensure};
 use model::{Failure, FailureKind, Process};
+
 use windows_sys::Win32::{
     Foundation::{ERROR_ACCESS_DENIED, HMODULE, WAIT_OBJECT_0},
     System::{
@@ -21,8 +22,8 @@ use windows_sys::Win32::{
         ProcessStatus::{EnumProcessModulesEx, GetModuleFileNameExW, LIST_MODULES_32BIT, LIST_MODULES_ALL},
         SystemInformation::GetSystemWow64DirectoryW,
         Threading::{
-            CreateRemoteThread, PROCESS_CREATE_THREAD, PROCESS_QUERY_INFORMATION, PROCESS_VM_OPERATION, PROCESS_VM_READ, PROCESS_VM_WRITE,
-            WaitForSingleObject,
+            CreateRemoteThread, GetExitCodeThread, PROCESS_CREATE_THREAD, PROCESS_QUERY_INFORMATION, PROCESS_VM_OPERATION, PROCESS_VM_READ,
+            PROCESS_VM_WRITE, WaitForSingleObject,
         },
     },
 };
@@ -30,6 +31,8 @@ use windows_sys::Win32::{
 use crate::{elevated, handle::Handle, image::Image, process};
 
 const LOAD_WITHIN_MS: u32 = 30_000;
+const SHIM_X86: &[u8] = include_bytes!(env!("TRUST_SHIM_X86"));
+const SHIM_X64: &[u8] = include_bytes!(env!("TRUST_SHIM_X64"));
 
 type ThreadStart = unsafe extern "system" fn(*mut c_void) -> u32;
 
@@ -56,6 +59,24 @@ pub fn map(target: &Process, image: &Image) -> Result<()> {
     load_image(&process, target, image).map(drop)
 }
 
+/// Reserves memory in `target` for data written by the caller outside Wine. The block stays there.
+pub fn allocate(target: &Process, len: usize) -> Result<usize> {
+    let process = open(target.pid)?;
+    process::verify(&process, target)?;
+    let ptr = unsafe { VirtualAllocEx(process.0, ptr::null(), len, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE) };
+    ensure!(!ptr.is_null(), "{}", guarded("cannot allocate in the process"));
+    Ok(ptr as usize)
+}
+
+/// Loads `image` from an already written path and starts `export` with an already written argument.
+pub fn load_at(target: &Process, image: &Image, export: &str, path: usize, arg: usize) -> Result<()> {
+    let start = pe::export(image.path(), export).with_context(|| format!("{} has no {export}", image.path().display()))?;
+    let process = open(target.pid)?;
+    let base = load_image_at(&process, target, image, path as *mut c_void)?;
+    spawn(&process, start_address(base, start), arg as *mut c_void)?;
+    Ok(())
+}
+
 /// `target` opened for a load, or `None` once a denying one was served by the elevated copy (`export` and its argument,
 /// none for a map).
 fn open_or_elevate(target: &Process, image: &Image, export: Option<(&str, &[u8])>) -> Result<Option<Handle>> {
@@ -71,6 +92,16 @@ fn open_or_elevate(target: &Process, image: &Image, export: Option<(&str, &[u8])
 /// The checks and the `LoadLibraryW` run shared by `load` and `map`, on a process just opened. Returns the
 /// image's base in the target.
 fn load_image(process: &Handle, target: &Process, image: &Image) -> Result<usize> {
+    let wide: Vec<u8> = image.path().as_os_str().encode_wide().chain([0]).flat_map(u16::to_le_bytes).collect();
+    let path = write(process, &wide)?;
+    let outcome = load_image_at(process, target, image, path.ptr);
+    if outcome.is_ok() {
+        path.leak();
+    }
+    outcome
+}
+
+fn load_image_at(process: &Handle, target: &Process, image: &Image, path: *mut c_void) -> Result<usize> {
     let pid = target.pid;
     process::verify(process, target)?;
     let wow64 = process::wow64(process, pid)?;
@@ -80,17 +111,11 @@ fn load_image(process: &Handle, target: &Process, image: &Image) -> Result<usize
         return Err(error.context(Failure::new(FailureKind::Architecture { needs_x64: image.x64() })));
     }
     let load_library = if wow64 { wow64_load_library(process, pid)? } else { load_library()? };
-
-    let wide: Vec<u8> = image.path().as_os_str().encode_wide().chain([0]).flat_map(u16::to_le_bytes).collect();
-    let path = write(process, &wide)?;
-    let loader = spawn(process, load_library, path.ptr)?;
+    let loader = spawn(process, load_library, path)?;
     if let Err(err) = wait(&loader) {
-        // The loader may yet read the path and open the file, so both must outlive this call.
-        path.leak();
         image.keep_locked();
         return Err(err);
     }
-    drop(path);
     // The thread's exit code is only the low half of the module handle, so the module list decides.
     // Exactly the image's path: a copy of the same file name from elsewhere is a different module.
     let wanted = image.path().to_string_lossy();
@@ -195,6 +220,49 @@ fn wow64_load_library(process: &Handle, pid: u32) -> Result<ThreadStart> {
 fn start_address(base: usize, rva: u32) -> ThreadStart {
     // SAFETY: `base + rva` is the image's exported start routine, a thread routine.
     unsafe { transmute::<usize, ThreadStart>(base + rva as usize) }
+}
+
+/// Loads the trust shim into `target` before a trainer DLL. Wine that predates `CERT_SHA256_HASH_PROP_ID`
+/// reports the signature verified and then fails the certificate-hash read TrainerLib requires.
+pub(crate) fn prepare_trust(target: &Process) -> Result<()> {
+    let process = open(target.pid)?;
+    process::verify(&process, target)?;
+    let wow64 = process::wow64(&process, target.pid)?;
+    load_library_name(&process, target, wow64, "crypt32.dll")?;
+    let bytes = if wow64 { SHIM_X86 } else { SHIM_X64 };
+    let name = if wow64 { "impulse-trust-x86.dll" } else { "impulse-trust-x64.dll" };
+    let path = std::env::temp_dir().join(name);
+    if let Err(error) = std::fs::write(&path, bytes)
+        && !path.is_file()
+    {
+        return Err(error).with_context(|| format!("cannot write {}", path.display()));
+    }
+    let wide: Vec<u8> = path.as_os_str().encode_wide().chain([0]).flat_map(u16::to_le_bytes).collect();
+    load_library_wide(&process, target, wow64, &wide).with_context(|| format!("{} did not load in process {}", path.display(), target.pid))
+}
+
+fn load_library_name(process: &Handle, target: &Process, wow64: bool, name: &str) -> Result<()> {
+    let wide: Vec<u8> = name.encode_utf16().chain([0]).flat_map(u16::to_le_bytes).collect();
+    load_library_wide(process, target, wow64, &wide).with_context(|| format!("{name} did not load in process {}", target.pid))
+}
+
+fn load_library_wide(process: &Handle, target: &Process, wow64: bool, wide: &[u8]) -> Result<()> {
+    let remote = write(process, wide)?;
+    let load_library = if wow64 { wow64_load_library(process, target.pid)? } else { load_library()? };
+    let loader = spawn(process, load_library, remote.ptr)?;
+    let code = exit_code(&loader)?;
+    remote.leak();
+    ensure!(code != 0, "the loader returned nothing");
+    Ok(())
+}
+
+fn exit_code(thread: &Handle) -> Result<u32> {
+    wait(thread)?;
+    let mut code = 0;
+    // SAFETY: `thread` is a finished thread and `code` outlives the call.
+    let read = unsafe { GetExitCodeThread(thread.0, &mut code) } != 0;
+    ensure!(read, "cannot read the loader thread: {}", io::Error::last_os_error());
+    Ok(code)
 }
 
 /// The load address of the first module of `filter` whose path `matches`. Not Toolhelp: its

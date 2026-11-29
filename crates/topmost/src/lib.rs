@@ -1,9 +1,28 @@
 //! Impulse over the game in front: the foreground window's changes, and the window calls that put it over the
 //! game with the input and give the input back. The keys come from the app's keyboard hook, not from here.
 
+#[cfg(not(windows))]
+mod linux;
+#[cfg(windows)]
 mod typed;
+#[cfg(windows)]
 mod window;
 
+#[cfg(not(windows))]
+pub use linux::{
+    Area, Away, Held, Monitor, Watch, client_area, cloak, exclude_from_capture, exclusive, first_window_of, foreground, give_back, hide,
+    is_minimized, is_window, key_state, layout, lower, monitor_of, owner, pass_through, place, post_input, put_away, raise, resize,
+    restore, show, window_of,
+};
+#[cfg(windows)]
+pub use typed::{Held, key_state, layout};
+#[cfg(windows)]
+pub use window::{
+    Area, Away, Monitor, client_area, cloak, exclude_from_capture, exclusive, first_window_of, foreground, give_back, hide, is_minimized,
+    is_window, lower, monitor_of, owner, pass_through, place, post_input, put_away, raise, resize, restore, show, window_of,
+};
+
+#[cfg(windows)]
 use std::{
     cell::RefCell,
     io, mem, ptr,
@@ -11,11 +30,7 @@ use std::{
     thread::{self, JoinHandle},
 };
 
-pub use typed::{Held, key_state, layout};
-pub use window::{
-    Area, Away, Monitor, client_area, cloak, exclude_from_capture, exclusive, first_window_of, foreground, give_back, hide, is_minimized,
-    is_window, lower, monitor_of, owner, pass_through, place, post_input, put_away, raise, resize, restore, show, window_of,
-};
+#[cfg(windows)]
 use windows_sys::Win32::{
     Foundation::HWND,
     System::Threading::GetCurrentThreadId,
@@ -28,18 +43,22 @@ use windows_sys::Win32::{
     },
 };
 
+#[cfg(windows)]
 type Sink = Box<dyn FnMut()>;
 
+#[cfg(windows)]
 thread_local! {
     static SINK: RefCell<Option<Sink>> = const { RefCell::new(None) };
 }
 
+#[cfg(windows)]
 /// Dropping it stops the watch.
 pub struct Watch {
     thread: u32,
     join: Option<JoinHandle<()>>,
 }
 
+#[cfg(windows)]
 impl Watch {
     /// Watches the foreground window. `on_change` runs on the watch's thread on every change: forward it to a
     /// channel, and read which window with `foreground`, as the event may be late.
@@ -76,6 +95,7 @@ impl Watch {
     }
 }
 
+#[cfg(windows)]
 impl Drop for Watch {
     fn drop(&mut self) {
         // SAFETY: posts to the watch thread's queue, made before `start` returned.
@@ -87,6 +107,7 @@ impl Drop for Watch {
 }
 
 // Out of context: Windows calls it on the watch's thread, from its message loop.
+#[cfg(windows)]
 unsafe extern "system" fn foreground_changed(_: HWINEVENTHOOK, _: u32, _: HWND, _: i32, _: i32, _: u32, _: u32) {
     SINK.with_borrow_mut(|sink| {
         if let Some(sink) = sink {

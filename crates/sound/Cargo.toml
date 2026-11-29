@@ -9,6 +9,8 @@ workspace = true
 
 [dependencies]
 serde = { workspace = true, features = ["derive"] }
+
+[target.'cfg(windows)'.dependencies]
 windows-sys = { workspace = true, features = ["Win32_Media_Audio"] }
 
 [dev-dependencies]

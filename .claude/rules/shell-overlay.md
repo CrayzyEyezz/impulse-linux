@@ -15,7 +15,9 @@ The overlay slice, `overlay/`: `Layer` (window mode; `inside.rs` its IN-GAME sid
 - `Hud`: the overlay's view, drawn by the page in place of itself while `Layer::is_over`. It makes the `Docks`, the dock's `Minimap`, the `Glance` and the `Warning` (`warning.rs`), and emits `Entered` when the window goes over a game.
 
 ## Rules
-- Hotkey, foreground events, activation loss and UI asks are `Ask`s, run one at a time by the one `switch` task. Win32 calls that move, show, raise, lower or cloak Impulse's own window run there (or in `Glance`'s call task), never inside a GPUI update: they run GPUI's callbacks at once.
+- On Linux the overlay views and settings still render, but in-game canvas mirroring, posted input and typed keystrokes are Windows-only (`InGame::frames`, `mirror_frames`, `mirror_cursor`, `keystroke_in`); the live Proton helper is what will make those real.
+- Hotkey, foreground events, activation loss and UI asks are `Ask`s, run one at a time by the one `switch` task.
+ Win32 calls that move, show, raise, lower or cloak Impulse's own window run there (or in `Glance`'s call task), never inside a GPUI update: they run GPUI's callbacks at once.
 - The window stays cloaked until a frame of the new layout shows (`reveal`: two next-frame callbacks, 500 ms at most).
 - `Playing` is emitted on change only. `Front` needs the foreground hook and is never set while over; going back to the game, `leave` settles it as soon as the mode turns (not after `reveal`), so `Glance` is up as the window goes. It reads the live pid from `Runs` and rechecks on every `RunEvent` but `Pressed`.
 - The overlay goes over the live game only (in front, or brought forward from Impulse or the tray), never the desktop or another app. Its key and the extra hotkeys (minimap, zoom in, zoom out: `Slot`) are `keyhook::Key`s bound in `Input` as `Scope::Hud`: they act, and are hidden from the other apps, only while the live game is in front or the HUD is up. The zoom keys step the live map by `ZOOM_STEP` and do nothing without one.

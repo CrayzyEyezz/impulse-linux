@@ -86,7 +86,7 @@ impl Wand {
         let mut guard = self.session.lock().unwrap_or_else(PoisonError::into_inner);
         let (link, refreshes) = &mut *guard;
         let refresh = match link.peek() {
-            Some(Err(_)) => Some(*refreshes),
+            Some(Err(_)) => Some(true),
             Some(Ok((session, ..))) if session.is_rejected() => Some(true),
             _ => None,
         };
@@ -94,6 +94,20 @@ impl Wand {
             (*link, *refreshes) = (connect(&self.transport, &self.data_dir, refresh), refresh);
         }
         link.clone()
+    }
+
+    #[cfg(not(windows))]
+    fn restart_session(&self) {
+        let mut guard = self.session.lock().unwrap_or_else(PoisonError::into_inner);
+        let active = match guard.0.peek() {
+            Some(Ok((session, ..))) => !session.is_rejected(),
+            _ => false,
+        };
+        if active {
+            return;
+        }
+        *guard = (connect(&self.transport, &self.data_dir, true), true);
+        session::restart(&self.data_dir);
     }
 }
 
@@ -113,6 +127,8 @@ impl model::Source for Wand {
 
 impl model::Accounts for Wand {
     fn sign_in(&self) -> BoxStream<'static, SignIn> {
+        #[cfg(not(windows))]
+        self.restart_session();
         let (session, dir) = (self.session(), self.data_dir.clone());
         channel(|tx| async move {
             let cached = {
@@ -316,7 +332,7 @@ fn connect(transport: &Result<Transport, Failure>, data_dir: &Path, refresh: boo
     let (transport, vault, dir) = (transport.clone(), data_dir.join("session.bin"), data_dir.to_owned());
     async move {
         let transport = transport?;
-        let (session, source) = session::connect(&transport, vault, refresh).await.map_err(|e| {
+        let (session, source) = session::connect(&transport, vault, dir.clone(), refresh).await.map_err(|e| {
             let failure = Failure::from(e);
             // No Wand, no sign-in or no network is the user's setup, not a fault.
             match failure.kind {

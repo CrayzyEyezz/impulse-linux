@@ -1,19 +1,32 @@
 //! Installed games, found through each launcher's own records.
 
+#[cfg(windows)]
 mod appinfo;
 mod custom;
+#[cfg(windows)]
 mod ea;
+#[cfg(windows)]
 mod epic;
+#[cfg(windows)]
 mod gog;
+#[cfg(not(windows))]
+mod linux;
+#[cfg(windows)]
 mod registry;
+#[cfg(windows)]
 mod rockstar;
+#[cfg(windows)]
 mod standalone;
+#[cfg(windows)]
 mod start;
+#[cfg(windows)]
 mod steam;
 mod store;
+#[cfg(windows)]
 mod ubisoft;
 mod vdf;
 mod version;
+#[cfg(windows)]
 mod xbox;
 
 use std::{
@@ -26,8 +39,12 @@ use std::{
 use model::{Game, Installation, Origin, Ref, StoreId};
 
 pub use custom::{Custom, install, owners};
+#[cfg(windows)]
 pub use start::start;
 pub use store::{store_link, store_name};
+
+#[cfg(not(windows))]
+pub use linux::start;
 
 struct App {
     store_id: String,
@@ -73,18 +90,9 @@ pub fn scan(games: &[Game], custom: &[Custom]) -> Vec<Installation> {
             by_store_id.entry(id.as_str().to_ascii_lowercase()).or_default().push(game);
         }
     }
-    let apps = [
-        timed("steam", steam::apps),
-        timed("epic", epic::apps),
-        timed("gog", gog::apps),
-        timed("ubisoft", ubisoft::apps),
-        timed("xbox", || xbox::apps(|id| by_store_id.contains_key(&id.to_ascii_lowercase()))),
-        timed("rockstar", rockstar::apps),
-        timed("ea", || ea::apps(games)),
-        timed("standalone", || standalone::apps(games)),
-    ];
+    let apps = installed(games, &by_store_id);
     let builds = Instant::now();
-    let mut out = launched(games, &by_store_id, apps.into_iter().flatten());
+    let mut out = launched(games, &by_store_id, apps.into_iter());
     let by_id: HashMap<&Ref, &Game> = games.iter().map(|game| (&game.id, game)).collect();
     out.extend(custom.iter().filter_map(|picked| custom::install(by_id.get(&picked.game)?, &picked.exe)));
     log::debug!("builds: {} read in {:?}", out.len(), builds.elapsed());
@@ -140,6 +148,28 @@ fn timed(launcher: &str, apps: impl FnOnce() -> Vec<App>) -> Vec<App> {
     let apps = apps();
     log::debug!("{launcher}: {} apps in {:?}", apps.len(), started.elapsed());
     apps
+}
+
+#[cfg(windows)]
+fn installed(games: &[Game], by_store_id: &HashMap<String, Vec<&Game>>) -> Vec<App> {
+    [
+        timed("steam", steam::apps),
+        timed("epic", epic::apps),
+        timed("gog", gog::apps),
+        timed("ubisoft", ubisoft::apps),
+        timed("xbox", || xbox::apps(|id| by_store_id.contains_key(&id.to_ascii_lowercase()))),
+        timed("rockstar", rockstar::apps),
+        timed("ea", || ea::apps(games)),
+        timed("standalone", || standalone::apps(games)),
+    ]
+    .into_iter()
+    .flatten()
+    .collect()
+}
+
+#[cfg(not(windows))]
+fn installed(_games: &[Game], _by_store_id: &HashMap<String, Vec<&Game>>) -> Vec<App> {
+    timed("steam", linux::apps)
 }
 
 /// The build is the stamp of the game's version file in the install (`version::build`). The location's final path is one
@@ -276,6 +306,7 @@ pub(crate) mod tests {
         fs::remove_dir_all(&base).unwrap();
     }
 
+    #[cfg(windows)]
     #[test]
     fn a_location_behind_a_junction_also_counts_as_its_final_path() {
         let base = std::env::temp_dir().join(format!("impulse-junction-{}", std::process::id()));

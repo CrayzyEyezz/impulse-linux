@@ -1,12 +1,27 @@
 //! Short confirmation sounds for cheat controls. No audio files ship: the tones are built in memory
 //! (`synth`), and a cue may play a WAV the user chose instead.
 
+#[cfg(any(windows, test))]
 mod synth;
 
-use std::{fs::File, io::Read, os::windows::ffi::OsStrExt, path::Path, ptr, sync::OnceLock};
+#[cfg(not(windows))]
+mod linux;
+#[cfg(windows)]
+mod windows;
+
+#[cfg(not(windows))]
+pub use linux::play;
+#[cfg(windows)]
+pub use windows::play;
+
+use std::{fs::File, io::Read, path::Path};
+
+#[cfg(not(windows))]
+use linux::path_units;
+#[cfg(windows)]
+use windows::path_units;
 
 use serde::{Deserialize, Serialize};
-use windows_sys::Win32::Media::Audio::{PlaySoundW, SND_ASYNC, SND_FILENAME, SND_MEMORY, SND_NODEFAULT};
 
 /// `PlaySound` loads the whole file and takes names of 256 characters at most, the NUL included.
 const CLIP_MAX_BYTES: u64 = 1 << 20;
@@ -28,33 +43,10 @@ impl Cue {
     pub const ALL: [Cue; 6] = [Cue::ToggleOn, Cue::ToggleOff, Cue::Slider, Cue::Number, Cue::Button, Cue::Selection];
 }
 
-/// Starts `cue` without waiting for it, as the WAV `file` when that plays and else as its own tone; a cue
-/// that starts while another plays replaces it. A file is opened inside the call.
-pub fn play(cue: Cue, file: Option<&Path>) {
-    if file.is_some_and(play_file) {
-        return;
-    }
-    static CUES: OnceLock<[Vec<u8>; 6]> = OnceLock::new();
-    let cues = CUES.get_or_init(|| Cue::ALL.map(synth::wav));
-    let buffer = &cues[cue as usize];
-    // SAFETY: the buffer lives in a static and never moves, so it outlives the async playback;
-    // SND_MEMORY reads it as a complete WAV file and a null module is valid for it.
-    unsafe {
-        PlaySoundW(buffer.as_ptr().cast(), ptr::null_mut(), SND_MEMORY | SND_ASYNC | SND_NODEFAULT);
-    }
-}
-
-/// Whether winmm took the file: it opens it before it returns, and a missing or unreadable one is refused.
-fn play_file(file: &Path) -> bool {
-    let name: Vec<u16> = file.as_os_str().encode_wide().chain([0]).collect();
-    // SAFETY: `name` is NUL-terminated and, as the file is opened during the call, need not outlive it.
-    unsafe { PlaySoundW(name.as_ptr(), ptr::null_mut(), SND_FILENAME | SND_ASYNC | SND_NODEFAULT) != 0 }
-}
-
 /// Whether `file` can stand in for a cue: a WAV with samples, of a size and a name that `PlaySound` takes.
 /// Reads the file (blocking); whether its encoding plays is only known once it does.
 pub fn is_clip(file: &Path) -> bool {
-    if file.as_os_str().encode_wide().count() > PATH_MAX_UNITS {
+    if path_units(file) > PATH_MAX_UNITS {
         return false;
     }
     let Ok(open) = File::open(file) else { return false };

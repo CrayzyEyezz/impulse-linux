@@ -50,7 +50,7 @@ pub fn ensure(data_dir: &Path, wand_caches: &[PathBuf], url: &str, hash: &str) -
 }
 
 fn download(url: &str, hash: &str) -> Result<Vec<u8>> {
-    let response = fetch::get(url, None).context(Failure::new(FailureKind::Offline))?;
+    let response = fetch::get_as(url, None, crate::transport::BROWSER).context(Failure::new(FailureKind::Offline))?;
     if response.status == 404 {
         let missing = Failure::new(FailureKind::NotFound).saying(text(TRAINER_FILE_MISSING));
         return Err(anyhow!("GET {url}: status 404 ({})", response.edge).context(missing));

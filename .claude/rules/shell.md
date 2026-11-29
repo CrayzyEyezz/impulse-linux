@@ -5,7 +5,7 @@ paths:
 
 # shell
 
-The GPUI UI crate: window root, page, trainer list, run, hotkey capture, tray, crash stop. Map and overlay have their own rules.
+The GPUI UI crate: window root, page, trainer list, run, hotkey capture, tray, crash stop. Map and overlay have their own rules. The same GPUI UI builds and opens on Linux.
 
 ## Surface
 - `init` (takes the data dir and the `Arc<Registry>`), `Assets`, `Root::new`, `Serve`: all `app` calls (`Root::new` takes `client::plugins::Plugins`, the remote panel's `Serve`, `None` in a build without it, and `elevated`: a shield in the title bar). Everything else is private.
@@ -33,7 +33,9 @@ The GPUI UI crate: window root, page, trainer list, run, hotkey capture, tray, c
 - `SignedOut` (`page/signed_out.rs`): the notice that the account source could not sign in (no app, no session, no connection: `SignIn::Failed`), shown once the disclaimer is gone. A `dialog` the user may close; TRY AGAIN is `Account::reload`. It says the failure's reason, or that a sign-in is under way: a retry that fails again must still show.
 
 ## Rules
-- Media loads through `client::media` (its rules: `client.md`); `ui::art` holds only GPUI's side: `CdnClient`, the http client `img(url)` loads through, `picture` (decoding within bounds) and the `Router` global. `init` gives GPUI's http client the registry and sets `Router`; work off the UI thread reads it first and moves the `Arc<Registry>` in.
+- On Linux, `hwnd` maps Xlib/Xcb/Wayland raw handles to a stable `isize` token; no Win32 handle crosses the interface. The D3D-only paths (`ClipView`'s `paint_surface`, `wanted_clip`'s `d3d11_device`, `InGame::frames`, `mirror_frames`, `keystroke_in`) are gated off on Linux so the unchanged views still render; their Windows behavior is untouched.
+- Media loads through `client::media` (its rules: `client.md`);
+ `ui::art` holds only GPUI's side: `CdnClient`, the http client `img(url)` loads through, `picture` (decoding within bounds) and the `Router` global. `init` gives GPUI's http client the registry and sets `Router`; work off the UI thread reads it first and moves the `Arc<Registry>` in.
 - Colors, fonts and fixed text sizes (the `TYPE_*` scale; a map's place names keep its own) come only from `ui/theme.rs`; a new token goes there. The user's accent and the UI font are the `Look` global: read them with `accent(cx)` and `ui_font(cx)`, never pass them along. The font follows the language (Exo 2 for a Cyrillic one, added to the font system when first needed); fonts are static OFL files in `assets/fonts` with their `OFL-*.txt`.
 - A caption is a catalog message (`i18n.md`): `t(cx, key::X)`, never a literal (`checks` finds one). A kept text follows a language change: inputs come from `input` or `filter_input` with a `Key`, or keep `relabel`'s subscription; whoever stores a made text observes `Texts`.
 - Use the `ui/widgets.rs` primitives (and `ui/dialog.rs`: `dialog`, `pledge` for one that only its buttons end, `message` for a text over buttons, `backdrop` for the dimmed page under one or the map; `ui/dropdown.rs`: `dropdown` over its `trigger`, `Marked` its chosen options and a second group under a line) (`button`, `icon_button` and `tinted_icon_button`, `badge`, `switch` (a `toggle` that is the click target), `toggle`, `list_row` (a clickable row: selected, else lit on hover), `choice`, `notice`, `tip`, `keycap`, `mono`, `tracked`, `input`, `number_field`); never a raw `div` styled as one.

@@ -138,6 +138,7 @@ impl Card {
     }
 
     /// The pin whose clip is due on screen, on the card or in the lightbox, and the window's GPU it plays on.
+    #[cfg(windows)]
     fn wanted_clip(&self, board: &Board, window: &Window) -> Option<(usize, ID3D11Device)> {
         let Load::Ready(map) = &board.map else { return None };
         let index = board.selected?;
@@ -147,6 +148,11 @@ impl Card {
             return None;
         }
         Some((index, window.d3d11_device()?))
+    }
+
+    #[cfg(not(windows))]
+    fn wanted_clip(&self, _board: &Board, _window: &Window) -> Option<(usize, ID3D11Device)> {
+        None
     }
 
     /// Starts the clip wanted unless it plays already; the one it replaces stops.

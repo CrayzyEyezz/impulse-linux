@@ -76,12 +76,12 @@ disclaimer-title = PRIMA DI INIZIARE
 disclaimer-body = Impulse è un client non ufficiale che usa l'account { $sources } e l'installazione già presenti su questo PC. Usa la sessione aperta nell'app e i file della sua cartella per recuperare dal servizio i tuoi giochi e trainer. Non ti chiede mai la password: a parte le richieste al servizio, i dati dell'account restano sul PC. Impulse non ha legami con il servizio e non ha la sua approvazione. Usare i trainer nei giochi online può costarti un ban: usali a tuo rischio.
 disclaimer-accept = ACCETTO
 disclaimer-exit = ESCI
-signed-out-title = ACCESSO NON RIUSCITO
-signed-out-body = Impulse non è riuscito ad accedere a { $sources }. Assicurati che l'app sia installata su questo PC. Aprila, accedi al tuo account e verifica di essere online. Poi riprova: senza accesso, Impulse non può caricare i trainer.
-signed-out-retry = RIPROVA
+signed-out-title = BENVENUTO IN IMPULSE
+signed-out-body = Accedi a { $sources } per continuare. Premi il pulsante per aprire la pagina di accesso nel browser.
+signed-out-retry = APRI NEL BROWSER
 signed-out-why = Motivo: { $why }
-signed-out-trying = Accesso in corso…
-signed-out-close = CHIUDI
+signed-out-trying = Apertura del browser e attesa dell'accesso…
+signed-out-close = ANNULLA
 
 ## Library
 

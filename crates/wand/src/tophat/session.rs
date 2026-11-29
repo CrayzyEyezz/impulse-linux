@@ -46,6 +46,7 @@ const FIRST_BEAT_LIMIT: Duration = Duration::from_secs(120);
 const BEAT_LIMIT: Duration = Duration::from_secs(60);
 const LOAD_PLUGIN_WITHIN: Duration = Duration::from_secs(30);
 const COMMAND_WITHIN: Duration = Duration::from_secs(5);
+const VERDICT_WITHIN: Duration = Duration::from_secs(15);
 const READY_WITHIN: Duration = Duration::from_secs(90);
 const STOP_WITHIN: Duration = Duration::from_secs(30);
 const TEARDOWN_WITHIN: Duration = Duration::from_secs(5);
@@ -194,7 +195,7 @@ impl Session {
         let params = json!({"requestId": id, "name": name, "value": value});
         self.execute("trainer_push_client_req_from_json", Some(params), COMMAND_WITHIN).await?;
         let code =
-            within(&self.runtime, COMMAND_WITHIN, verdicts).await.ok_or_else(|| anyhow!("no verdict for {name} in {COMMAND_WITHIN:?}"))?;
+            within(&self.runtime, VERDICT_WITHIN, verdicts).await.ok_or_else(|| anyhow!("no verdict for {name} in {VERDICT_WITHIN:?}"))?;
         Ok(match code.map_err(|_| closed())? {
             0 => Outcome::Set,
             1 => Outcome::Changed,

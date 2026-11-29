@@ -11,8 +11,12 @@ use std::{
 use blocking::unblock;
 use client::{Registry, library::GameId};
 use futures::StreamExt;
-use gpui_kit::{App, AsyncApp, Context, CursorStyle, Entity, EventEmitter, MirrorFrame, Task, WeakEntity};
-use model::{Canvas, CanvasEvent, Cursor, Failure, Layers, Process, Rect, Texture};
+use gpui_kit::{App, AsyncApp, Context, Entity, EventEmitter, Task, WeakEntity};
+#[cfg(windows)]
+use gpui_kit::{CursorStyle, MirrorFrame};
+use model::{Canvas, CanvasEvent, Failure, Layers, Process};
+#[cfg(windows)]
+use model::{Cursor, Rect, Texture};
 
 use crate::{
     run::{RunEvent, Runs},
@@ -129,6 +133,7 @@ impl InGame {
 
     /// A window's frame callback: each frame goes into the game as `layer` at `at` in its client area; `first` runs
     /// after the first one.
+    #[cfg(windows)]
     pub(super) fn frames(&self, layer: u32, (x, y): (i32, i32), first: impl FnOnce() + 'static) -> Option<Box<dyn FnMut(MirrorFrame)>> {
         let layers = Rc::downgrade(self.layers.as_ref()?);
         let mut first = Some(first);
@@ -141,6 +146,7 @@ impl InGame {
         }))
     }
 
+    #[cfg(windows)]
     /// A window's cursor callback: the cursor it wants shows over `layer` in the game.
     pub(super) fn cursors(&self, layer: u32) -> Option<Box<dyn FnMut(CursorStyle)>> {
         let layers = Rc::downgrade(self.layers.as_ref()?);
@@ -257,6 +263,7 @@ fn main_window(pid: u32) -> bool {
     window.and_then(topmost::client_area).is_some_and(|area| area.width >= 640 && area.height >= 480)
 }
 
+#[cfg(windows)]
 /// As GPUI shows it on Windows.
 fn cursor(style: CursorStyle) -> Cursor {
     match style {

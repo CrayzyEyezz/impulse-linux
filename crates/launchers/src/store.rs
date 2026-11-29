@@ -1,5 +1,6 @@
 //! Stores as the app names them, and a game's page to open in one the user does not have it from.
 
+#[cfg(windows)]
 use crate::registry::{self, CLASSES_ROOT, View};
 
 /// The store apps' page routes; any other app link is refused: the links come from a remote catalog.
@@ -55,9 +56,15 @@ fn pick(uris: &[String], handled: impl Fn(&str) -> bool) -> Option<&str> {
     shown.clone().find(app).or_else(|| shown.find(web)).map(String::as_str)
 }
 
-/// Windows opens links of `scheme` with an app.
+/// The OS opens links of `scheme` with an app.
+#[cfg(windows)]
 fn handled(scheme: &str) -> bool {
     registry::open(CLASSES_ROOT, scheme, View::Wow64).is_some_and(|key| key.get_string("URL Protocol").is_ok())
+}
+
+#[cfg(not(windows))]
+fn handled(_scheme: &str) -> bool {
+    false
 }
 
 #[cfg(test)]

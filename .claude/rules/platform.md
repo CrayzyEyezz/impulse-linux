@@ -5,7 +5,7 @@ paths:
 
 # Platform leaves
 
-Small Windows and I/O crates with no dependency on our other crates but `model` (`keyhook`). Each is data in, data out.
+Small Windows and I/O crates with no dependency on our other crates but `model` (`keyhook`). Each is data in, data out. Windows is the full backend; on Linux the same public surface is kept by inert backends so the GPUI UI compiles and runs. Native Linux `keyhook` takes no keys, `topmost` has no windows, `tray::claim` only takes the single-instance lease, `sound` plays no cue, and `video` yields no frames; do not let a Linux stub change a Windows behavior or a public signature.
 
 ## keyhook
 - `Matcher` over `Trigger`s: a `model::Chord` (matches as Wand does: longest active chord wins, a chord bound twice fires both) or a `Key` (modifiers of either side, exactly, and one key, as `RegisterHotKey` matched; fires on its own key's down). `active` is asked only of the bindings that match; `replace` keeps the keys held; `modifiers` (`Modifiers`) reads them; `Key::clashes` tells a chord that fires a key too. Also `Capture`, `Hook`, `Stroke`, `foreground_pid`, `caps_lock`. A feature's default keys are its own (`Key::new`).
@@ -36,14 +36,14 @@ Small Windows and I/O crates with no dependency on our other crates but `model` 
 ## journal
 - `init` first in `main`, before anything logs. `since`, `subscribe`, `closing` (call when the last window closes), `dir`.
 - `OURS` lists the workspace crates (Debug up; others Warn up). A test fails when a crate is missing: add a new crate there.
-- Messages are flattened to one line and the profile path is scrubbed.
+- Messages are flattened to one line and the profile path (`USERPROFILE` or `HOME`) is scrubbed. The opening record names Windows' build from the registry, or Linux's `PRETTY_NAME` from `os-release`.
 
 ## disk
 - `replace(path, data)`: how every app file is written (temp file, rename). `size(path)`: a file's or folder's bytes, blocking.
 - `Stored<T>`: a typed JSON file (`client`'s and `plugins`' alike; `client::storage` re-exports it): missing means the defaults, not JSON moves aside, an object carries `VERSION` and one of another version is never written. `edit` logs a failed save and keeps the change; `try_edit` (`T: Clone`) saves a copy first, publishes it only when saved, and errors on a store that does not save. `read`, `write` for files kept by hand.
 
 ## fetch
-- `get(url, etag)`: blocking GET for public CDNs only (they send no CORS headers). The WeMod API goes through `wand`'s bridge. Body capped at 64 MiB and left unread on a 304 (it sends none, and GitHub's names an encoding the decoder would fail on) or a 4xx or 5xx (their `edge`: `server`, `cf-ray` and `cf-cache-status`, names who answered), 120 s timeout. Run it off the UI thread.
+- `get(url, etag)`: blocking GET for public CDNs only (they send no CORS headers). `get_as(url, etag, user_agent)` is the same with that user agent. The WeMod API goes through `wand`'s bridge. Body capped at 64 MiB and left unread on a 304 (it sends none, and GitHub's names an encoding the decoder would fail on) or a 4xx or 5xx (their `edge`: `server`, `cf-ray` and `cf-cache-status`, names who answered), 120 s timeout. Run it off the UI thread.
 - `range(url, from, len)`: the stored bytes (no encoding) as a 206 of exactly that range (shorter only at the file's end), with its ETag; a 200 (the range ignored) or another range is an error, a redirect is not followed and comes back with any other status, without a body.
 - `guarded(url, allowed, limit, timeout)` for plugins: https only, every hop (5 redirects at most, followed by hand) must pass `allowed(host)`, public addresses only (the resolver drops the rest; IPv6 is global unicast, mapped and NAT64 follow their IPv4), no proxy, no headers but the user agent. An out-of-scope URL, hop or host, or a body past `limit`, is an error carrying `Refused` (`downcast_ref`).
 

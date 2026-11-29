@@ -1,19 +1,27 @@
+#[cfg(not(windows))]
+mod linux;
+#[cfg(windows)]
 mod webview;
 
 use std::{
     fs,
     path::{Path, PathBuf},
-    sync::mpsc,
-    thread,
 };
+#[cfg(windows)]
+use std::{sync::mpsc, thread};
 
 use anyhow::{Context, Result, anyhow};
+#[cfg(windows)]
 use futures::channel::oneshot;
 use model::{Failure, FailureKind};
 use serde::Serialize;
+#[cfg(windows)]
 use tao::event_loop::EventLoopProxy;
 
+#[cfg(windows)]
 const BRIDGE: &str = include_str!("bridge.html");
+pub(crate) const BROWSER: &str =
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36";
 // The browser's profile; WebView2 holds it while it runs, so it is cleared before the next start.
 pub(super) const PROFILE: &str = "webview";
 const CLEAR: &str = "webview.clear";
@@ -42,6 +50,7 @@ pub struct Response {
     pub body: String,
 }
 
+#[cfg(windows)]
 enum Cmd {
     Fetch(Request, oneshot::Sender<Result<Response>>),
     Ready,
@@ -49,9 +58,11 @@ enum Cmd {
 
 #[derive(Clone)]
 pub struct Transport {
+    #[cfg(windows)]
     proxy: EventLoopProxy<Cmd>,
 }
 
+#[cfg(windows)]
 impl Transport {
     pub fn spawn(data_dir: PathBuf) -> Result<Self> {
         fs::create_dir_all(&data_dir).context("create data dir")?;
@@ -79,12 +90,24 @@ impl Transport {
     }
 }
 
+#[cfg(not(windows))]
+impl Transport {
+    pub fn spawn(data_dir: PathBuf) -> Result<Self> {
+        fs::create_dir_all(&data_dir).context("create data dir")?;
+        Ok(Self {})
+    }
+
+    pub async fn fetch(&self, request: Request) -> Result<Response> {
+        blocking::unblock(move || linux::fetch(request)).await
+    }
+}
+
 /// A request the bridge could not make: the UI words it as no connection.
 fn offline(why: &str) -> anyhow::Error {
     anyhow!("{why}").context(Failure::new(FailureKind::Offline))
 }
 
-#[cfg(test)]
+#[cfg(all(test, windows))]
 mod tests {
     use super::*;
 

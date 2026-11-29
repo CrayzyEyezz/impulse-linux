@@ -78,12 +78,12 @@ disclaimer-title = AVANT DE COMMENCER
 disclaimer-body = Impulse est un client non officiel pour { $sources }. Il utilise les fichiers de l'appli installée sur ce PC et votre session déjà ouverte pour récupérer vos jeux et trainers auprès du service. Impulse ne vous demande jamais votre mot de passe. En dehors de ces échanges avec le service, les données de votre compte restent sur ce PC. Impulse n'est pas affilié au service et n'a pas son approbation. L'utilisation de trainers peut entraîner un bannissement dans les jeux en ligne : vous les utilisez à vos risques et périls.
 disclaimer-accept = J'ACCEPTE
 disclaimer-exit = QUITTER
-signed-out-title = CONNEXION IMPOSSIBLE
-signed-out-body = Impulse n'a pas pu se connecter à { $sources }. Vérifiez que l'appli est installée sur ce PC, que vous êtes connecté à votre compte et que vous avez accès à Internet, puis réessayez. Les trainers ne seront disponibles qu'une fois la connexion rétablie.
-signed-out-retry = RÉESSAYER
+signed-out-title = BIENVENUE SUR IMPULSE
+signed-out-body = Connectez-vous à { $sources } pour continuer. Appuyez sur le bouton pour ouvrir la page de connexion dans votre navigateur.
+signed-out-retry = OUVRIR DANS LE NAVIGATEUR
 signed-out-why = Raison : { $why }
-signed-out-trying = Connexion…
-signed-out-close = FERMER
+signed-out-trying = Ouverture du navigateur et attente de la connexion…
+signed-out-close = ANNULER
 
 ## Library
 

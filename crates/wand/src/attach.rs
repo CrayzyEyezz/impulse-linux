@@ -104,7 +104,8 @@ pub async fn attach(server: &Server, trainerlib: &Path, game: Game<'_>) -> Resul
         }
     };
     let (session, events) = Session::open(server.runtime.clone(), channel, &client_id);
-    let run = Run { process_id: game.process.pid, game_version: game.version, trainer, variables: game.variables };
+    let process_id = trainer_pid(game.process).await?;
+    let run = Run { process_id, game_version: game.version, trainer, variables: game.variables };
     session.start(plugin, run).await.map_err(unless_marked(FailureKind::TrainerFailed))?;
     if let Some(held) = held {
         held.ready(game.activate.resume()).await.context("cannot let the game go after the trainer's setup")?;
@@ -115,6 +116,18 @@ pub async fn attach(server: &Server, trainerlib: &Path, game: Game<'_>) -> Resul
 /// Marks an error `kind` unless a step inside marked it already.
 fn unless_marked(kind: FailureKind) -> impl FnOnce(anyhow::Error) -> anyhow::Error {
     move |e| if e.downcast_ref::<Failure>().is_some() { e } else { e.context(Failure::new(kind)) }
+}
+
+async fn trainer_pid(game: &Process) -> Result<u32> {
+    #[cfg(windows)]
+    {
+        Ok(game.pid)
+    }
+    #[cfg(not(windows))]
+    {
+        let game = game.clone();
+        unblock(move || agent::guest(&game).map(|guest| guest.pid)).await
+    }
 }
 
 /// The step before every trainer: the game is let take input first, then held still if the trainer asks.
@@ -173,6 +186,17 @@ mod tests {
         env::var(format!("IMPULSE_E2E_{name}")).ok()
     }
 
+    fn data_dir() -> PathBuf {
+        #[cfg(windows)]
+        let dir = env::var_os("LOCALAPPDATA").map(|local| PathBuf::from(local).join("Impulse"));
+        #[cfg(not(windows))]
+        let dir = env::var_os("XDG_DATA_HOME")
+            .map(PathBuf::from)
+            .or_else(|| env::var_os("HOME").map(|home| PathBuf::from(home).join(".local").join("share")))
+            .map(|root| root.join("impulse"));
+        dir.expect("a data directory")
+    }
+
     /// Hand-run against a game at its main menu; the variables are in the ignore reason below.
     /// Sets the values and stops the trainer cleanly. The game keeps running.
     #[test]
@@ -195,7 +219,7 @@ mod tests {
         }
 
         let server = Server::start().unwrap();
-        let trainerlib = crate::install::installs().first().expect("a Wand install").trainerlib();
+        let trainerlib = crate::folder::Setting::load(&data_dir()).install().expect("a Wand install").trainerlib();
         let hash = binary::hash_of(&trainer).unwrap();
         let version = var("VERSION").map_or(0, |version| version.parse().unwrap());
         let activate = Activate(var("FLAGS").map_or(0, |flags| flags.parse().unwrap()));
@@ -205,7 +229,9 @@ mod tests {
 
         for pair in var("SET").iter().flat_map(|sets| sets.split(';')) {
             let (name, value) = pair.split_once('=').expect("name=value");
-            println!("{name}={value}: {:?}", block_on(session.set_value(name, value.parse().unwrap())));
+            let set = block_on(session.set_value(name, value.parse().unwrap()));
+            println!("{name}={value}: {set:?}");
+            assert!(set.is_ok(), "{name} was not applied");
         }
         sleep(Duration::from_secs(var("HOLD").map_or(0, |secs| secs.parse().unwrap())));
         println!("stop: {:?}", block_on(session.stop()));

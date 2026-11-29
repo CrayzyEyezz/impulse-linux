@@ -48,11 +48,12 @@ pub struct Rule {
 
 impl Rule {
     pub fn matches(&self, path: &Path) -> bool {
-        let path = path.to_string_lossy().to_lowercase();
+        // Windows names, Steam's own paths and Proton's Linux paths all reach here.
+        let norm = |path: &Path| path.to_string_lossy().replace('\\', "/").to_lowercase();
+        let path = norm(path);
         let inside = |folder: &PathBuf| {
-            // Steam's own registry path has forward slashes.
-            let folder = folder.to_string_lossy().replace('/', "\\").to_lowercase();
-            path.strip_prefix(folder.trim_end_matches('\\')).is_some_and(|rest| rest.starts_with('\\'))
+            let folder = norm(folder);
+            path.strip_prefix(folder.trim_end_matches('/')).is_some_and(|rest| rest.starts_with('/'))
         };
         match &self.target.image {
             Some(image) => ends_with_image(&path, &image.to_lowercase()),
@@ -74,7 +75,7 @@ impl Target {
 
 /// `path` ends with the folders and file of `image`, whole names only: `game.exe` is not `mygame.exe`.
 fn ends_with_image(path: &str, image: &str) -> bool {
-    let mut names = path.rsplit('\\');
+    let mut names = path.rsplit(['\\', '/']);
     let patterns = image.rsplit(['\\', '/']);
     patterns.into_iter().all(|pattern| names.next().is_some_and(|name| glob(pattern, name)))
 }
@@ -117,6 +118,7 @@ mod tests {
         assert!(!ends_with_image(path, r"*.exe\enshrouded.exe"));
         assert!(!ends_with_image(r"c:\a.exe", r"b\a.exe"), "more names than the path has");
         assert!(!ends_with_image(path, "enshrouded.ex"));
+        assert!(ends_with_image("/home/user/games/bin/game.exe", r"bin\game.exe"));
     }
 
     #[test]
@@ -137,8 +139,11 @@ mod tests {
         assert!(rule.matches(Path::new(r"E:\XboxGames\Game\Content\g.exe")), "an alternate folder");
         assert!(!rule.matches(Path::new(r"D:\Steam\common\Game2\g.exe")), "a sibling folder with the same prefix");
         assert!(!rule.matches(Path::new(r"D:\Steam\common\g.exe")));
-        let slashed = Rule { location: PathBuf::from("c:/program files (x86)/steam/steamapps/common/Game"), ..rule };
+        let slashed = Rule { location: PathBuf::from("c:/program files (x86)/steam/steamapps/common/Game"), ..rule.clone() };
         assert!(slashed.matches(Path::new(r"C:\Program Files (x86)\Steam\steamapps\common\Game\g.exe")), "Steam's own slashes");
+        let proton = Rule { location: PathBuf::from("/home/user/.steam/steamapps/common/Game"), alternates: Vec::new(), ..rule.clone() };
+        assert!(proton.matches(Path::new("/home/user/.steam/steamapps/common/Game/game.exe")));
+        assert!(!proton.matches(Path::new("/home/user/.steam/steamapps/common/Game2/game.exe")));
     }
 
     #[test]

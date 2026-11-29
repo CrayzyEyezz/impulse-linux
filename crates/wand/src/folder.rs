@@ -48,12 +48,28 @@ impl Setting {
     /// The install runs read from (blocking). A saved choice Squirrel removed falls back to the newest.
     pub fn install(&self) -> Option<Install> {
         let chosen = self.chosen().dir.clone();
-        chosen.and_then(|dir| install::resolve(&dir)).or_else(|| install::installs().into_iter().next())
+        let found = chosen.and_then(|dir| install::resolve(&dir)).or_else(|| install::installs().into_iter().next());
+        #[cfg(not(windows))]
+        let found = found.or_else(|| match crate::runtime::ensure(self.file.parent().unwrap_or_else(|| Path::new("."))) {
+            Ok(runtime) => Some(runtime),
+            Err(e) => {
+                log::warn!("Wand's runtime is not ready: {e:#}");
+                None
+            }
+        });
+        found
     }
 
     /// What Settings shows (blocking); a choice that no longer resolves is shown as the newest, not erased.
     pub fn folder(&self) -> Folder {
+        #[cfg(windows)]
         let installs = install::installs();
+        #[cfg(not(windows))]
+        let mut installs = install::installs();
+        #[cfg(not(windows))]
+        if let Some(runtime) = crate::runtime::cached(self.file.parent().unwrap_or_else(|| Path::new("."))) {
+            installs.push(runtime);
+        }
         let chosen = self.chosen().dir.clone();
         let path = chosen.filter(|dir| install::resolve(dir).is_some()).or_else(|| installs.first().map(|install| install.root.clone()));
         let found = path.as_deref().and_then(install::resolve);
@@ -118,6 +134,11 @@ mod tests {
 
     use super::*;
 
+    #[cfg(windows)]
+    const TRAINERLIB: &str = r"resources\app.asar.unpacked\static\unpacked\trainerlib";
+    #[cfg(not(windows))]
+    const TRAINERLIB: &str = "resources/app.asar.unpacked/static/unpacked/trainerlib";
+
     #[test]
     fn a_damaged_file_means_the_default_and_an_older_call_never_saves() {
         let dir = env::temp_dir().join(format!("impulse-wand-folder-{}", std::process::id()));
@@ -126,13 +147,13 @@ mod tests {
         let setting = Setting::load(&dir);
         assert_eq!(setting.chosen().dir, None);
 
+        let chosen = ["Wand", "app-1.0.0"].into_iter().fold(dir.clone(), |path, part| path.join(part));
         // A folder holding an install: `app-<version>` with both DLLs.
-        let lib = dir.join(r"Wand\app-1.0.0").join(r"resources\app.asar.unpacked\static\unpacked\trainerlib");
+        let lib = chosen.join(TRAINERLIB);
         fs::create_dir_all(&lib).unwrap();
         for dll in ["tophat_service_x64.dll", "TrainerLibPlugin_x64.dll"] {
             fs::write(lib.join(dll), b"").unwrap();
         }
-        let chosen = dir.join(r"Wand\app-1.0.0");
         let (older, newer) = (setting.call(), setting.call());
         setting.set(newer, dir.join("nothing here"));
         let folder = setting.set(older, chosen.clone());

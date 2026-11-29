@@ -24,9 +24,10 @@ pub const CAPACITY: usize = 5000;
 const FILE_LIMIT: u64 = 2 << 20;
 const APP: &str = "impulse";
 /// The workspace's crates: their records are kept from Debug up, the others' from Warn.
-const OURS: [&str; 22] = [
+const OURS: [&str; 23] = [
     APP,
     "agent",
+    "agent_helper",
     "checks",
     "client",
     "disk",
@@ -98,10 +99,10 @@ pub fn init(data_dir: &Path) {
     }));
     log::info!(
         target: APP,
-        "Impulse {} ({}) on Windows {}",
+        "Impulse {} ({}) on {}",
         env!("CARGO_PKG_VERSION"),
         std::env::consts::ARCH,
-        windows_build()
+        system()
     );
 }
 
@@ -219,21 +220,30 @@ fn location(record: &log::Record) -> String {
     format!("{}:{}", tail.join("/"), record.line().unwrap_or(0))
 }
 
-// One line per record, and no Windows user name from paths under the profile.
+// One line per record, and no user name from paths under the profile.
 fn scrub(message: &str) -> String {
     static HOME: OnceLock<Option<String>> = OnceLock::new();
-    let home = HOME.get_or_init(|| std::env::var("USERPROFILE").ok().filter(|home| !home.is_empty()));
+    let home =
+        HOME.get_or_init(|| ["USERPROFILE", "HOME"].into_iter().find_map(|name| std::env::var(name).ok()).filter(|home| !home.is_empty()));
     let line = message.replace(['\r', '\n'], " ");
     match home {
-        Some(home) => line.replace(home.as_str(), "%USERPROFILE%"),
+        Some(home) => line.replace(home.as_str(), "%HOME%"),
         None => line,
     }
 }
 
-fn windows_build() -> String {
+#[cfg(windows)]
+fn system() -> String {
     let version = windows_registry::LOCAL_MACHINE.open(r"SOFTWARE\Microsoft\Windows NT\CurrentVersion");
     let value = |name| version.as_ref().ok().and_then(|key| key.get_string(name).ok()).unwrap_or_else(|| "?".to_owned());
-    format!("{} build {}", value("DisplayVersion"), value("CurrentBuild"))
+    format!("Windows {} build {}", value("DisplayVersion"), value("CurrentBuild"))
+}
+
+#[cfg(not(windows))]
+fn system() -> String {
+    let release = std::fs::read_to_string("/etc/os-release").unwrap_or_default();
+    let name = release.lines().find_map(|line| line.strip_prefix("PRETTY_NAME=")).unwrap_or("Linux");
+    format!("{} {}", std::env::consts::OS, name.trim_matches('"'))
 }
 
 #[cfg(test)]

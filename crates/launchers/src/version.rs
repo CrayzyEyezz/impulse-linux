@@ -1,15 +1,23 @@
 //! The build of an install: the stamp of the catalog's version file, read by its kind.
 
 use std::{
-    ffi::{CStr, c_void},
     fs::{self, File},
     io::Read,
+    path::Path,
+};
+
+#[cfg(not(windows))]
+use std::time::UNIX_EPOCH;
+
+#[cfg(windows)]
+use std::{
+    ffi::{CStr, c_void},
     mem,
     os::windows::ffi::OsStrExt,
-    path::Path,
     ptr, slice,
 };
 
+#[cfg(windows)]
 use windows_sys::Win32::{
     Security::Cryptography::{
         CMSG_CONTENT_PARAM, CMSG_SIGNER_UNAUTH_ATTR_PARAM, CRYPT_ATTRIBUTES, CryptMsgClose, CryptMsgGetParam, CryptMsgOpenToDecode,
@@ -18,17 +26,27 @@ use windows_sys::Win32::{
     Storage::FileSystem::{GetFileAttributesExW, GetFileExInfoStandard, WIN32_FILE_ATTRIBUTE_DATA},
 };
 
+#[cfg(windows)]
 const RFC3161_COUNTERSIGNATURE: &[u8] = b"1.3.6.1.4.1.311.3.3.1";
 // FILETIME counts 100 ns ticks from 1601.
+#[cfg(windows)]
 const SECS_1601_TO_1970: u64 = 11_644_473_600;
 
 /// `file` is relative to `location`. `packaged`: an Xbox install, whose files may refuse to be read (blocking).
 pub fn build(location: &Path, file: &str, packaged: bool) -> Option<u32> {
-    let path = location.join(file);
-    let kind = Path::new(file).extension().map(|kind| kind.to_string_lossy().to_ascii_lowercase()).unwrap_or_default();
+    let name = file.rsplit(['\\', '/']).next().unwrap_or(file);
+    let path = if name == file {
+        location.join(file)
+    } else {
+        file.split(['\\', '/']).filter(|part| !part.is_empty()).fold(location.to_path_buf(), |path, part| path.join(part))
+    };
+    let kind = Path::new(name).extension().map(|kind| kind.to_string_lossy().to_ascii_lowercase()).unwrap_or_default();
     let read = match kind.as_str() {
         "exe" | "dll" => pe::header(&path).map(|header| header.timestamp),
+        #[cfg(windows)]
         "p7x" => fs::read(&path).ok().and_then(|signature| signing_time(&signature)),
+        #[cfg(not(windows))]
+        "p7x" => modified(&path),
         "zip" | "jar" => head(&path).and_then(|head| zip_date(&head)),
         _ => None,
     };
@@ -60,6 +78,7 @@ fn zip_date(head: &[u8; 14]) -> Option<u32> {
 }
 
 /// The time of the first signer's RFC 3161 countersignature (its token's `genTime`).
+#[cfg(windows)]
 fn signing_time(file: &[u8]) -> Option<u32> {
     // A package's signature file is the PKCS #7 message after a mark.
     let signed = Message::decode(file.strip_prefix(b"PKCX").unwrap_or(file))?;
@@ -85,6 +104,7 @@ fn signing_time(file: &[u8]) -> Option<u32> {
 }
 
 /// The first DER GeneralizedTime `YYYYMMDDHHMMSS.fZ` in `der`, in whole seconds. One without the fraction is no time.
+#[cfg(windows)]
 fn generalized_time(der: &[u8]) -> Option<u32> {
     let times =
         der.windows(2).enumerate().filter(|(_, tag)| tag[0] == 0x18).filter_map(|(at, tag)| der.get(at + 2..at + 2 + usize::from(tag[1])));
@@ -110,6 +130,7 @@ fn unix((year, month, day): (i64, i64, i64), (hour, minute, second): (i64, i64, 
 }
 
 /// The last write time, read without opening the file: a package folder may refuse that.
+#[cfg(windows)]
 fn modified(path: &Path) -> Option<u32> {
     let wide: Vec<u16> = path.as_os_str().encode_wide().chain([0]).collect();
     // SAFETY: plain data, zeroed.
@@ -122,9 +143,17 @@ fn modified(path: &Path) -> Option<u32> {
     u32::try_from((ticks / 10_000_000).checked_sub(SECS_1601_TO_1970)?).ok()
 }
 
+#[cfg(not(windows))]
+fn modified(path: &Path) -> Option<u32> {
+    let time = fs::metadata(path).ok()?.modified().ok()?.duration_since(UNIX_EPOCH).ok()?;
+    u32::try_from(time.as_secs()).ok()
+}
+
 /// A decoded PKCS #7 message, closed on drop.
+#[cfg(windows)]
 struct Message(*mut c_void);
 
+#[cfg(windows)]
 impl Message {
     fn decode(der: &[u8]) -> Option<Self> {
         // SAFETY: plain call; the handle is owned by the guard.
@@ -151,6 +180,7 @@ impl Message {
     }
 }
 
+#[cfg(windows)]
 impl Drop for Message {
     fn drop(&mut self) {
         // SAFETY: the handle is owned and closed once.
@@ -172,6 +202,7 @@ mod tests {
         assert_eq!(zip_date(&[0; 14]), None);
     }
 
+    #[cfg(windows)]
     #[test]
     fn a_generalized_time_is_read_in_whole_seconds() {
         let der = [&[0x18, 0x08][..], b"20240102", &[0x18, 19], b"20240102030405.123Z"].concat();
@@ -181,6 +212,7 @@ mod tests {
     }
 
     /// Every Windows has signed system packages; their times differ by build, so only the range is checked here.
+    #[cfg(windows)]
     #[test]
     fn a_package_signature_gives_its_countersigned_time() {
         let mut packages = fs::read_dir(r"C:\Windows\SystemApps").unwrap().flatten();
@@ -198,6 +230,20 @@ mod tests {
         assert!(build(&dir, "game.exe", true).is_some_and(|time| time > 1_700_000_000));
         fs::write(dir.join("AppxManifest.xml"), b"<Package/>").unwrap();
         assert!(build(&dir, "AppxSignature.p7x", true).is_some(), "no signature: the manifest's time");
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn version_paths_split_windows_separators() {
+        let dir = std::env::temp_dir().join(format!("impulse-version-paths-{}", std::process::id()));
+        let nested = dir.join("bin").join("data.zip");
+        fs::create_dir_all(nested.parent().unwrap()).unwrap();
+        let mut head = *b"PK\x03\x04\0\0\0\0\0\0\0\0\0\0";
+        head[10..12].copy_from_slice(&((5u16 << 11) | (6 << 5) | 4).to_le_bytes());
+        head[12..14].copy_from_slice(&((41u16 << 9) | (3 << 5) | 4).to_le_bytes());
+        fs::write(&nested, head).unwrap();
+        assert!(build(&dir, r"bin\data.zip", false).is_some());
+        assert!(build(&dir, "bin/data.zip", false).is_some());
         fs::remove_dir_all(&dir).unwrap();
     }
 }

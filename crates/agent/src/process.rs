@@ -131,6 +131,11 @@ pub fn of(pid: u32) -> Option<Process> {
     candidate(pid).map(|candidate| candidate.process)
 }
 
+/// Every process we may look at, with the ids Windows uses (blocking).
+pub fn list() -> Result<Vec<Process>> {
+    Ok(running()?.into_iter().map(|candidate| candidate.process).collect())
+}
+
 /// Whether `target` is a 64-bit process, asked of the process: its exe may be unreadable (a GDK game's).
 pub fn x64(target: &Process) -> Result<bool> {
     Ok(!wow64(&open(target, 0)?, target.pid)?)

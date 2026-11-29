@@ -47,7 +47,7 @@ pub fn entries(game: &Game) -> (Vec<(Entry, Label)>, usize) {
         .into_iter()
         .map(|(other, install)| {
             let label = match &install.origin {
-                Origin::Picked(exe) => Label::Exe(exe.file_name().unwrap_or_default().to_string_lossy().into_owned()),
+                Origin::Picked(exe) => Label::Exe(exe.to_string_lossy().rsplit(['\\', '/']).next().unwrap_or_default().to_owned()),
                 Origin::Launcher(id) => Label::Store(launchers::store_name(id.store())),
             };
             (Entry::Use(other), label)

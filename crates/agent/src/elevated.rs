@@ -3,9 +3,10 @@
 
 use std::{
     env,
-    ffi::{OsStr, OsString},
-    io, mem,
-    os::windows::ffi::{OsStrExt, OsStringExt},
+    ffi::OsStr,
+    io::{self, Write},
+    mem,
+    os::windows::ffi::OsStrExt,
     path::{Path, PathBuf},
     ptr,
     sync::OnceLock,
@@ -23,9 +24,12 @@ use windows_sys::Win32::{
     },
 };
 
-use crate::{handle::Handle, image::Image, inject};
+use crate::{handle::Handle, image::Image, inject, process, request::Request};
 
 const FLAG: &str = "--agent-load";
+const LIST: &str = "--agent-list";
+const ALLOC: &str = "--agent-alloc";
+const START: &str = "--agent-start";
 // UAC's prompt is answered before the copy starts: this covers its load alone.
 const WITHIN_MS: u32 = 60_000;
 
@@ -46,7 +50,17 @@ static HOST: OnceLock<PathBuf> = OnceLock::new();
 /// `publishers`: the signers a DLL may carry in that load; the request never chooses them.
 pub fn serve_elevated(publishers: &[&str]) -> Option<i32> {
     let mut args = env::args_os().skip(1);
-    if args.next().as_deref() != Some(OsStr::new(FLAG)) {
+    let first = args.next();
+    if first.as_deref() == Some(OsStr::new(LIST)) {
+        return Some(list_processes());
+    }
+    if first.as_deref() == Some(OsStr::new(ALLOC)) {
+        return Some(allocate_process_memory(args.next().as_deref().and_then(Request::decode)));
+    }
+    if first.as_deref() == Some(OsStr::new(START)) {
+        return Some(start_at(args.next().as_deref().and_then(Request::decode), publishers));
+    }
+    if first.as_deref() != Some(OsStr::new(FLAG)) {
         if let Ok(exe) = env::current_exe() {
             let _ = HOST.set(exe);
         }
@@ -57,6 +71,96 @@ pub fn serve_elevated(publishers: &[&str]) -> Option<i32> {
         _ => REFUSED,
     };
     Some(code as i32)
+}
+
+fn list_processes() -> i32 {
+    let processes = match process::list() {
+        Ok(processes) => processes,
+        Err(_) => return 1,
+    };
+    let mut out = io::stdout().lock();
+    for process in processes {
+        let path = process.path.as_os_str().encode_wide().flat_map(u16::to_le_bytes).map(|byte| format!("{byte:02x}")).collect::<String>();
+        if writeln!(out, "{}.{}.{}", process.pid, process.created, path).is_err() {
+            return 1;
+        }
+    }
+    0
+}
+
+fn allocate_process_memory(request: Option<Request>) -> i32 {
+    let Some(request) = request else {
+        debug(&anyhow!("the allocation request was refused"));
+        return REFUSED as i32;
+    };
+    let Ok(len) = request.export.as_deref().unwrap_or_default().parse() else {
+        debug(&anyhow!("the allocation request has no length"));
+        return REFUSED as i32;
+    };
+    match inject::allocate(&request.target, len) {
+        Ok(ptr) => {
+            let mut out = io::stdout().lock();
+            if writeln!(out, "{ptr}").is_err() {
+                return 1;
+            }
+            0
+        }
+        Err(error) => {
+            debug(&error);
+            helper_status(&error, None)
+        }
+    }
+}
+
+fn start_at(request: Option<Request>, publishers: &[&str]) -> i32 {
+    let Some(request) = request else {
+        debug(&anyhow!("the start request was refused"));
+        return REFUSED as i32;
+    };
+    let text = String::from_utf8_lossy(&request.arg);
+    let Some((path, arg)) = text.split_once('.') else {
+        debug(&anyhow!("the start request has no pointers"));
+        return REFUSED as i32;
+    };
+    let (Ok(path), Ok(arg)) = (path.parse(), arg.parse()) else {
+        debug(&anyhow!("the start request has invalid pointers"));
+        return REFUSED as i32;
+    };
+    let Some(export) = request.export.as_deref() else {
+        debug(&anyhow!("the start request has no export"));
+        return REFUSED as i32;
+    };
+    let Ok(image) = Image::open(&request.image, publishers) else {
+        debug(&anyhow!("the start request has an untrusted image"));
+        return REFUSED as i32;
+    };
+    if let Err(error) = inject::prepare_trust(&request.target) {
+        debug(&error);
+        return helper_status(&error, Some(image.x64()));
+    }
+    match inject::load_at(&request.target, &image, export, path, arg) {
+        Ok(()) => 0,
+        Err(error) => {
+            debug(&error);
+            helper_status(&error, Some(image.x64()))
+        }
+    }
+}
+
+fn helper_status(error: &anyhow::Error, needs_x64: Option<bool>) -> i32 {
+    if inject::marked(error, FailureKind::Protected) {
+        DENIED as i32
+    } else if needs_x64.is_some_and(|needs_x64| inject::marked(error, FailureKind::Architecture { needs_x64 })) {
+        ARCHITECTURE as i32
+    } else {
+        FAILED as i32
+    }
+}
+
+fn debug(error: &anyhow::Error) {
+    if env::var_os("IMPULSE_AGENT_DEBUG").is_some() {
+        let _ = io::stderr().write_all(format!("{error:?}\n").as_bytes());
+    }
 }
 
 /// A host executable serves elevated loads and this process is not elevated yet.
@@ -132,48 +236,16 @@ pub fn elevated() -> bool {
     read && elevation.TokenIsElevated != 0
 }
 
-/// What the elevated copy loads; it checks the image and the process again, as any load does.
-#[derive(Debug, PartialEq)]
-struct Request {
-    target: Process,
-    image: PathBuf,
-    /// `None`: a map, no export started.
-    export: Option<String>,
-    arg: Vec<u8>,
-}
-
 impl Request {
-    /// Fields in hex joined by `.`: nothing on the command line needs quoting. No export is an empty field.
-    fn encode(&self) -> String {
-        let fields = [
-            self.target.pid.to_string(),
-            self.target.created.to_string(),
-            hex(&utf16(self.target.path.as_os_str())),
-            hex(&utf16(self.image.as_os_str())),
-            hex(self.export.as_deref().unwrap_or_default().as_bytes()),
-            hex(&self.arg),
-        ];
-        fields.join(".")
-    }
-
-    fn decode(text: &OsStr) -> Option<Self> {
-        let mut fields = text.to_str()?.split('.');
-        let mut next = || fields.next();
-        let (pid, created) = (next()?.parse().ok()?, next()?.parse().ok()?);
-        let (path, image) = (path(&unhex(next()?)?)?, path(&unhex(next()?)?)?);
-        let export = Some(String::from_utf8(unhex(next()?)?).ok()?).filter(|export| !export.is_empty());
-        let arg = unhex(next()?)?;
-        // A map carries no argument: one with an argument lost its export.
-        let whole = next().is_none() && (export.is_some() || arg.is_empty());
-        whole.then_some(Self { target: Process { pid, path, created }, image, export, arg })
-    }
-
     fn load(self, publishers: &[&str]) -> u32 {
         let Ok(image) = Image::open(&self.image, publishers) else { return REFUSED };
         let loaded = match &self.export {
             Some(export) => inject::load(&self.target, &image, export, &self.arg),
             None => inject::map(&self.target, &image),
         };
+        if let Err(error) = &loaded {
+            debug(error);
+        }
         match loaded {
             Ok(()) => LOADED,
             Err(e) if inject::marked(&e, FailureKind::Protected) => DENIED,
@@ -187,29 +259,12 @@ fn wide(text: &OsStr) -> Vec<u16> {
     text.encode_wide().chain([0]).collect()
 }
 
-fn utf16(text: &OsStr) -> Vec<u8> {
-    text.encode_wide().flat_map(u16::to_le_bytes).collect()
-}
-
-fn path(bytes: &[u8]) -> Option<PathBuf> {
-    let units: Vec<u16> = bytes.chunks(2).map(|pair| Some(u16::from_le_bytes(pair.try_into().ok()?))).collect::<Option<_>>()?;
-    Some(OsString::from_wide(&units).into())
-}
-
-fn hex(bytes: &[u8]) -> String {
-    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
-}
-
-fn unhex(text: &str) -> Option<Vec<u8>> {
-    let digits = text.as_bytes();
-    if !digits.len().is_multiple_of(2) {
-        return None;
-    }
-    digits.chunks(2).map(|pair| u8::from_str_radix(std::str::from_utf8(pair).ok()?, 16).ok()).collect()
-}
-
 #[cfg(test)]
 mod tests {
+    use std::ffi::OsStr;
+
+    use model::Process;
+
     use super::*;
 
     fn request() -> Request {
@@ -228,16 +283,5 @@ mod tests {
         assert_eq!(Request::decode(OsStr::new(&encoded)), Some(request()));
         let map = Request { export: None, arg: Vec::new(), ..request() };
         assert_eq!(Request::decode(OsStr::new(&map.encode())), Some(map), "a map starts no export");
-    }
-
-    #[test]
-    fn a_damaged_request_is_refused() {
-        let encoded = request().encode();
-        let lost_export = Request { export: None, ..request() }.encode();
-        let damaged =
-            [format!("{encoded}.00"), encoded[..encoded.len() - 1].to_owned(), encoded.replacen('.', "x.", 1), String::new(), lost_export];
-        for damaged in damaged {
-            assert_eq!(Request::decode(OsStr::new(&damaged)), None, "{damaged}");
-        }
     }
 }

@@ -7,7 +7,9 @@ use std::{
 };
 
 use blocking::unblock;
-use gpui_kit::{Bounds, Context, IntoElement, Pixels, Render, Task, Window, canvas, div, prelude::*, px, size};
+#[cfg(windows)]
+use gpui_kit::{Bounds, Pixels, canvas, prelude::*, px, size};
+use gpui_kit::{Context, IntoElement, Render, Task, Window, div};
 use video::{Frame, ID3D11Device, Playback};
 
 use client::media;
@@ -63,6 +65,7 @@ impl ClipView {
     }
 }
 
+#[cfg(windows)]
 fn cover(bounds: Bounds<Pixels>, (width, height): (u32, u32)) -> Bounds<Pixels> {
     let (width, height) = (width as f32, height as f32);
     let scale = (f32::from(bounds.size.width) / width).max(f32::from(bounds.size.height) / height);
@@ -74,16 +77,21 @@ impl Render for ClipView {
         if let Some(next) = self.next.take() {
             self.shown = Some(next);
         }
-        let Some(frame) = &self.shown else { return div().into_any_element() };
-        let (texture, frame_size) = (frame.texture.get().clone(), (frame.width, frame.height));
-        // The box around clips it to its own bounds.
-        canvas(|_, _, _| {}, move |bounds, _, window, _| window.paint_surface(cover(bounds, frame_size), texture))
-            .size_full()
-            .into_any_element()
+        let Some(_frame) = &self.shown else { return div().into_any_element() };
+        #[cfg(windows)]
+        {
+            let (texture, frame_size) = (_frame.texture.get().clone(), (_frame.width, _frame.height));
+            // The box around clips it to its own bounds.
+            canvas(|_, _, _| {}, move |bounds, _, window, _| window.paint_surface(cover(bounds, frame_size), texture))
+                .size_full()
+                .into_any_element()
+        }
+        #[cfg(not(windows))]
+        div().into_any_element()
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, windows))]
 mod tests {
     use gpui_kit::point;
 
