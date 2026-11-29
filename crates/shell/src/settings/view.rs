@@ -155,12 +155,14 @@ impl SettingsView {
             .py(px(6.))
             .children(folders)
             .child(row(t(cx, key::LANGUAGE), t(cx, key::LANGUAGE_HINT), 64.).mt(px(12.)).border_t_1().child(language))
-            .child(
-                row(t(cx, key::CLOSE_TO_TRAY), t(cx, key::CLOSE_TO_TRAY_HINT), 64.).child(
-                    switch("close-to-tray", close_to_tray, cx)
-                        .on_click(cx.listener(move |view, _, _, cx| view.edit_prefs(|prefs| prefs.quit_on_close = close_to_tray, cx))),
-                ),
-            )
+            .when(cfg!(windows), |column| {
+                column.child(
+                    row(t(cx, key::CLOSE_TO_TRAY), t(cx, key::CLOSE_TO_TRAY_HINT), 64.).child(
+                        switch("close-to-tray", close_to_tray, cx)
+                            .on_click(cx.listener(move |view, _, _, cx| view.edit_prefs(|prefs| prefs.quit_on_close = close_to_tray, cx))),
+                    ),
+                )
+            })
             .child(row(t(cx, key::RUN_UNCONFIRMED_ASK), t(cx, key::RUN_UNCONFIRMED_ASK_HINT), 64.).child(
                 // On until ALWAYS PLAY was pressed in the question itself.
                 switch("unconfirmed-ask", ask_unconfirmed, cx).on_click(

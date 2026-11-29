@@ -21,7 +21,7 @@ Small Windows and I/O crates with no dependency on our other crates but `model` 
 - `Watch`'s sink runs on the watch thread: forward to a channel. The calls take `isize` handles and are made outside GPUI updates.
 
 ## tray
-- `Tray` lives on GPUI's main thread (its hidden window needs that loop); dropping it removes the icon. `set_menu` feeds the next right click.
+- `Tray` lives on GPUI's main thread (its hidden window needs that loop); dropping it removes the icon. `set_menu` feeds the next right click. On Linux `Tray::new` fails: there is no icon, and the close button quits.
 - `claim(after)` is the single-instance mutex; a second start wakes the first and gets `false`. `after` is the pid of an Impulse that is ending (an update's restart): it is waited for (15 s at most), not woken, then the claim is made as any other, so a start that wins the race wakes the child's Impulse instead. `hide` and `show` take the app window's HWND.
 - The menu's words come from `shell` in `Menu`.
 

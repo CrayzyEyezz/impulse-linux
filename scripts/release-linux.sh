@@ -121,6 +121,7 @@ EOF
 rpmbuild --define "_topdir $rpm_root" -bb "$rpm_root/SPECS/impulse.spec"
 cp "$rpm_root"/RPMS/x86_64/impulse-*.rpm "$out/impulse-${version}-1.x86_64.rpm"
 
+rm -f "$out"/*.AppImage
 appdir=$(mktemp -d)
 chmod 0755 "$appdir"
 curl -fsSL -o /tmp/linuxdeploy.AppImage https://github.com/linuxdeploy/linuxdeploy/releases/download/continuous/linuxdeploy-x86_64.AppImage
@@ -128,11 +129,25 @@ chmod +x /tmp/linuxdeploy.AppImage
 export APPIMAGE_EXTRACT_AND_RUN=1
 (
     cd "$out"
+    # linuxdeploy copies libxkbcommon and leaves libxcb to the host. Those two have to be the same build.
+    xcb=$(dpkg -L libxcb1 | awk '/\/libxcb\.so\.1$/ { print; exit }')
+    real=$(readlink -f "$xcb")
+    test -n "$real"
     VERSION="$version" /tmp/linuxdeploy.AppImage --appdir "$appdir" \
         -e "$stage/usr/bin/impulse" \
         -d "$stage/usr/share/applications/impulse.desktop" \
-        -i "$stage/impulse.png" \
-        --output appimage
+        -i "$stage/impulse.png"
+    cp -a "$real" "$appdir/usr/lib/$(basename "$real")"
+    ln -sfn "$(basename "$real")" "$appdir/usr/lib/libxcb.so.1"
+    # A second pass only packs the directory. It warns, and exits 1, when the result is already here.
+    packed=0
+    set +e
+    VERSION="$version" /tmp/linuxdeploy.AppImage --appdir "$appdir" --output appimage
+    packed=$?
+    set -e
+    if [ "$packed" -ne 0 ]; then
+        find "$out" -maxdepth 1 -name '*.AppImage' -print -quit | grep -q .
+    fi
 )
 appimage=$(find "$out" -maxdepth 1 -name '*.AppImage' -printf '%f\n' | head -n 1)
 test -n "$appimage"
@@ -140,6 +155,13 @@ if [ "$appimage" != "Impulse-${version}-x86_64.AppImage" ]; then
     mv "$out/$appimage" "$out/Impulse-${version}-x86_64.AppImage"
 fi
 chmod +x "$out/Impulse-${version}-x86_64.AppImage"
+extract=$(mktemp -d)
+(
+    cd "$extract"
+    "$out/Impulse-${version}-x86_64.AppImage" --appimage-extract >/dev/null
+)
+test -e "$extract/squashfs-root/usr/lib/libxcb.so.1"
+rm -rf "$extract"
 
 (
     cd "$out"

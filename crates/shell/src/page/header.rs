@@ -47,11 +47,7 @@ pub fn header(
         .border_color(line(0.09))
         .bg(alpha(BG, 0.94))
         .window_control_area(WindowControlArea::Drag)
-        .on_mouse_down(MouseButton::Left, |_, window, _| {
-            if let Some(hwnd) = crate::hwnd(window) {
-                topmost::start_move(hwnd);
-            }
-        })
+        .on_mouse_down(MouseButton::Left, |_, window, _| window.start_window_move())
         .child(h_flex().gap(px(10.)).child(square(9., accent)).child(tracked("IMPULSE", TYPE_TITLE, 0.22).font_weight(FontWeight::BOLD)))
         .child(search)
         .child(div().flex_1())
@@ -153,18 +149,21 @@ fn control(id: &'static str, glyph: Icon) -> Stateful<Div> {
 }
 
 fn caption(id: &'static str, glyph: Icon, area: WindowControlArea) -> impl IntoElement {
-    let button = icon_button(id, glyph, 12., 12.).w(px(44.)).h_full().occlude().window_control_area(area);
-    // Windows handles these from the control area. On Linux the area is only a mark.
+    let button = icon_button(id, glyph, 12., 12.).w(px(44.)).h(px(52.)).occlude().window_control_area(area);
     #[cfg(not(windows))]
-    let button = button.on_click(move |_, window, _| match area {
-        WindowControlArea::Max => window.zoom_window(),
-        WindowControlArea::Min => window.minimize_window(),
-        WindowControlArea::Close => {
-            if let Some(hwnd) = crate::hwnd(window) {
-                topmost::ask_close(hwnd);
+    let button = button.on_mouse_down(MouseButton::Left, move |_, window, cx| {
+        cx.stop_propagation();
+        match area {
+            WindowControlArea::Max => window.zoom_window(),
+            WindowControlArea::Min => window.minimize_window(),
+            WindowControlArea::Close => {
+                if let Some(hwnd) = crate::hwnd(window) {
+                    topmost::ask_close(hwnd);
+                }
+                window.remove_window();
             }
+            WindowControlArea::Drag => {}
         }
-        WindowControlArea::Drag => {}
     });
     button
 }

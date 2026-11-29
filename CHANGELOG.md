@@ -24,6 +24,8 @@ The newest entry must match the version in `Cargo.toml`. A `-pre` build reads th
 
 ### Fixes
 
+- Dragging the title bar moves the window.
+- The close button quits. Linux has no notification area to hide the window in.
 - On a map whose game's up axis is not z, TELEPORT to a pin lands on the pin, and the Castor Woods map shows where you are.
 - Downloads on a slow connection (an update, a trainer) no longer fail after two minutes with "timeout: global": only one that stops for 30 s is given up. (#40)
 

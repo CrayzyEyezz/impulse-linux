@@ -26,7 +26,7 @@ pub struct Tray;
 
 impl Tray {
     pub fn new(_tip: &str, _on_event: impl Fn(Event) + 'static) -> io::Result<Self> {
-        Ok(Self)
+        Err(io::Error::new(io::ErrorKind::Unsupported, "no notification area"))
     }
 
     pub fn set_menu(&self, _menu: Menu) {}
