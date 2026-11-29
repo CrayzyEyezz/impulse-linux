@@ -3,6 +3,7 @@
 # podman run --rm --network=host -v "$PWD":/src:ro -v "$TARGET":/target -v "$OUT":/out \
 #   -e CARGO_TARGET_DIR=/target ubuntu:22.04 bash /src/scripts/release-linux.sh
 set -euo pipefail
+umask 022
 
 cd /src
 export DEBIAN_FRONTEND=noninteractive
