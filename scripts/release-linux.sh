@@ -41,6 +41,7 @@ stage=$(mktemp -d)
 install -Dm755 "$out/impulse" "$stage/usr/bin/impulse"
 rsvg-convert -w 256 -h 256 crates/app/assets/logo.svg -o "$stage/impulse.png"
 install -Dm644 "$stage/impulse.png" "$stage/usr/share/icons/hicolor/256x256/apps/impulse.png"
+mkdir -p "$stage/usr/share/applications"
 cat >"$stage/usr/share/applications/impulse.desktop" <<EOF
 [Desktop Entry]
 Type=Application
