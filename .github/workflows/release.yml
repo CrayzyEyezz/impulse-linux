@@ -46,8 +46,13 @@ jobs:
           $tag = $env:GITHUB_REF_NAME
           $flags = @('--latest')
           if ($tag.Contains('-')) { $flags = @('--prerelease', '--latest=false') }
-          # gh uploads assets to a draft before publishing the immutable release.
-          gh release create $tag target/release/Impulse.exe --verify-tag --title $tag --notes-file release-notes.md @flags
+          # A Linux release may already hold the AppImage, deb, and rpm. Add the executable to it.
+          gh release view $tag *> $null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload $tag target/release/Impulse.exe --clobber
+          } else {
+            gh release create $tag target/release/Impulse.exe --verify-tag --title $tag --notes-file release-notes.md @flags
+          }
 
   # A release made with GITHUB_TOKEN triggers no other workflow, so the Discord post lives here.
   discord:
