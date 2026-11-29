@@ -77,12 +77,14 @@ impl Keeper {
 
     fn moved(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         // A minimized window reports its restored bounds as windowed, a maximized one's too.
-        if crate::hwnd(window).is_some_and(topmost::is_minimized) {
+        // The overlay's fullscreen rect is the game's monitor, not where the window lives.
+        if window.is_fullscreen() || crate::hwnd(window).is_some_and(topmost::is_minimized) {
+            self.pending = None;
+            self.save = Task::ready(());
             return;
         }
         let display = window.display(cx).and_then(|display| display.uuid().ok()).map(|uuid| uuid.to_string());
         self.pending = Placement::of(window.window_bounds(), display).filter(|placement| *placement != *self.saved);
-        // Fullscreen drops the wait too: the window shown on the overlay's way there is not where it lives.
         self.save = match self.pending {
             Some(_) => cx.spawn(async move |keeper, cx| {
                 cx.background_executor().timer(SETTLE).await;

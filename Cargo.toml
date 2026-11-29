@@ -85,6 +85,7 @@ webview2-com = "0.39"
 windows = "0.62"
 windows-registry = "0.6"
 windows-sys = "0.61"
+x11rb = { version = "0.13.2", features = ["xinput", "randr", "xfixes"] }
 wry = "0.57.2"
 zip = { version = "9", default-features = false, features = ["deflate-flate2"] }
 

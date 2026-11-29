@@ -131,6 +131,11 @@ impl Drop for Hook {
     }
 }
 
+/// Whether `pid` owns the foreground window.
+pub fn owns_foreground(pid: u32) -> bool {
+    pid != 0 && foreground_pid() == pid
+}
+
 /// The process that owns the foreground window; 0 for none.
 pub fn foreground_pid() -> u32 {
     let mut pid = 0;

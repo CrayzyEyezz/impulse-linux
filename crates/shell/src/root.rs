@@ -5,6 +5,7 @@ use std::{path::PathBuf, sync::Arc};
 
 use client::{Registry, storage::Paths};
 use gpui_kit::{Context, Entity, IntoElement, Render, StyleRefinement, Window, div, prelude::*, px, rgb};
+use topmost::undecorate;
 
 use crate::{
     map::{MapEvent, MapView},
@@ -33,6 +34,9 @@ impl Root {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
+        if let Some(hwnd) = crate::hwnd(window) {
+            undecorate(hwnd);
+        }
         let paths = Paths::new(data_dir);
         let placement = cx.new(|cx| Keeper::new(&paths, window, cx));
         let page = cx.new(|cx| Page::new(registry, plugins, paths, serve, elevated, window, cx));

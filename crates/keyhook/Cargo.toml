@@ -10,6 +10,9 @@ workspace = true
 [dependencies]
 model.workspace = true
 
+[target.'cfg(not(windows))'.dependencies]
+x11rb = { workspace = true }
+
 [target.'cfg(windows)'.dependencies]
 windows-sys = { workspace = true, features = [
     "Win32_Foundation",

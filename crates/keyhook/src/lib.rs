@@ -17,6 +17,6 @@ pub use key::{Key, Modifiers};
 pub use matcher::{Binding, Matcher, Trigger};
 
 #[cfg(windows)]
-pub use hook::{Hook, Stroke, caps_lock, foreground_pid};
+pub use hook::{Hook, Stroke, caps_lock, foreground_pid, owns_foreground};
 #[cfg(not(windows))]
-pub use linux::{Hook, Stroke, caps_lock, foreground_pid};
+pub use linux::{Hook, Stroke, caps_lock, foreground_pid, owns_foreground};

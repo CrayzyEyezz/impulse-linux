@@ -310,6 +310,8 @@ fn open(live: Entity<LiveMap>, cx: &mut AsyncApp) -> Result<Popup> {
         focus: false,
         show: false,
         kind: WindowKind::PopUp,
+        #[cfg(not(windows))]
+        window_decorations: Some(gpui_kit::WindowDecorations::Client),
         is_movable: false,
         is_resizable: false,
         is_minimizable: false,
@@ -322,6 +324,7 @@ fn open(live: Entity<LiveMap>, cx: &mut AsyncApp) -> Result<Popup> {
         })
     })?;
     let hwnd = window.update(cx, |_, window, _| crate::hwnd(window))?.ok_or_else(|| anyhow::anyhow!("the HUD has no window handle"))?;
+    topmost::undecorate(hwnd);
     Ok(Popup { window, hwnd, placed: None })
 }
 

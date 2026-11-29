@@ -307,6 +307,10 @@ pub fn hide(window: isize) {
 }
 
 /// Gives the input back to `game`, restored if it minimized itself.
+pub fn undecorate(_window: isize) {}
+
+pub fn start_move(_window: isize) {}
+
 pub fn give_back(game: isize) {
     let game = game as HWND;
     // SAFETY: plain Win32 calls on a window that may be gone, which they report as failures.

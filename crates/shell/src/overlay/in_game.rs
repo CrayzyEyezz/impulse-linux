@@ -84,6 +84,11 @@ pub(super) struct Veiled(Rc<Veil>);
 #[cfg(not(windows))]
 pub(super) struct Veiled;
 
+#[cfg(not(windows))]
+impl Drop for Veiled {
+    fn drop(&mut self) {}
+}
+
 #[cfg(windows)]
 impl Drop for Veiled {
     fn drop(&mut self) {

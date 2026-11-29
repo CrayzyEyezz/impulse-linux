@@ -15,7 +15,7 @@ The overlay slice, `overlay/`: `Layer` (window mode; `inside.rs` its IN-GAME sid
 - `Hud`: the overlay's view, drawn by the page in place of itself while `Layer::is_over`. It makes the `Docks`, the dock's `Minimap`, the `Glance` and the `Warning` (`warning.rs`), and emits `Entered` when the window goes over a game.
 
 ## Rules
-- On Linux the overlay views and settings still render, but in-game canvas mirroring, posted input and typed keystrokes are Windows-only (`InGame::frames`, `mirror_frames`, `mirror_cursor`, `keystroke_in`); the live Proton helper is what will make those real.
+- On Linux the overlay goes over the game through `topmost` (X11: the game's window, the frame, the focus). In-game canvas mirroring, posted input and typed keystrokes stay Windows-only (`InGame::frames`, `mirror_frames`, `mirror_cursor`, `keystroke_in`).
 - Hotkey, foreground events, activation loss and UI asks are `Ask`s, run one at a time by the one `switch` task.
  Win32 calls that move, show, raise, lower or cloak Impulse's own window run there (or in `Glance`'s call task), never inside a GPUI update: they run GPUI's callbacks at once.
 - The window stays cloaked until a frame of the new layout shows (`reveal`: two next-frame callbacks, 500 ms at most).

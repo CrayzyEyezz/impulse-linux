@@ -50,7 +50,7 @@ pub type Action = Arc<dyn Fn() + Send + Sync>;
 
 /// A key typed into the HUD inside the game, with the modifiers held as it went down.
 #[derive(Clone, Copy)]
-#[cfg_attr(not(windows), allow(dead_code, reason = "the Linux hook takes no keys"))]
+#[cfg_attr(not(windows), allow(dead_code, reason = "typed into the game on Windows"))]
 pub struct HudKey {
     pub vk: u8,
     pub scan: u16,
@@ -221,7 +221,7 @@ impl Judge {
         // Asked once per key, and only when something needs it.
         let front = Cell::new(None);
         let in_front = || {
-            let known = front.get().unwrap_or_else(|| live != 0 && keyhook::foreground_pid() == live);
+            let known = front.get().unwrap_or_else(|| keyhook::owns_foreground(live));
             front.set(Some(known));
             known
         };

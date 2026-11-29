@@ -4079,6 +4079,7 @@ version = "0.7.0"
 dependencies = [
  "model",
  "windows-sys 0.61.2",
+ "x11rb",
 ]
 
 [[package]]
@@ -7896,6 +7897,7 @@ name = "topmost"
 version = "0.7.0"
 dependencies = [
  "windows-sys 0.61.2",
+ "x11rb",
 ]
 
 [[package]]

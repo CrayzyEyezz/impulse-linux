@@ -1,4 +1,14 @@
-use std::io;
+use std::{
+    io,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering::Relaxed},
+    },
+    thread::{self, JoinHandle},
+    time::Duration,
+};
+
+use crate::x11;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Area {
@@ -53,76 +63,135 @@ pub fn key_state(held: Held) -> [u8; 256] {
 }
 
 pub fn foreground() -> Option<isize> {
-    None
+    x11::foreground()
 }
 
-pub fn is_window(_window: isize) -> bool {
-    false
+pub fn is_window(window: isize) -> bool {
+    x11::is_window(window)
 }
 
-pub fn is_minimized(_window: isize) -> bool {
-    false
+pub fn is_minimized(window: isize) -> bool {
+    x11::is_minimized(window)
 }
 
-pub fn window_of(_pid: u32) -> Option<isize> {
-    None
+pub fn window_of(pid: u32) -> Option<isize> {
+    x11::window_of(pid)
 }
 
-pub fn first_window_of(_pid: u32) -> Option<isize> {
-    None
+pub fn first_window_of(pid: u32) -> Option<isize> {
+    x11::first_window_of(pid)
 }
 
-pub fn exclusive(_game: isize) -> bool {
-    false
+pub fn exclusive(game: isize) -> bool {
+    x11::exclusive(game)
 }
 
-pub fn cloak(_window: isize, _on: bool) {}
-
-pub fn exclude_from_capture(_window: isize, _on: bool) {}
-
-pub fn raise(_window: isize, _over: isize) -> bool {
-    false
+pub fn cloak(window: isize, on: bool) {
+    x11::cloak(window, on)
 }
 
-pub fn restore(_window: isize) -> Away {
-    Away::Shown
+pub fn exclude_from_capture(window: isize, on: bool) {
+    x11::exclude_from_capture(window, on)
 }
 
-pub fn put_away(_window: isize, _away: Away) {}
-
-pub fn resize(_window: isize, _area: Area) {}
-
-pub fn post_input(_window: isize, _message: u32, _wparam: usize, _lparam: isize) {}
-
-pub fn lower(_window: isize, _below: Option<isize>) {}
-
-pub fn owner(_window: isize) -> u32 {
-    0
+pub fn raise(window: isize, over: isize) -> bool {
+    x11::raise(window, over)
 }
 
-pub fn monitor_of(_window: isize) -> Option<Monitor> {
-    None
+pub fn restore(window: isize) -> Away {
+    x11::restore(window)
 }
 
-pub fn client_area(_window: isize) -> Option<Area> {
-    None
+pub fn put_away(window: isize, away: Away) {
+    x11::put_away(window, away)
 }
 
-pub fn pass_through(_window: isize) {}
+pub fn resize(window: isize, area: Area) {
+    x11::resize(window, area)
+}
 
-pub fn place(_window: isize, _area: Area) {}
+pub fn post_input(window: isize, message: u32, wparam: usize, lparam: isize) {
+    x11::post_input(window, message, wparam, lparam)
+}
 
-pub fn show(_window: isize, _area: Area) {}
+pub fn lower(window: isize, below: Option<isize>) {
+    x11::lower(window, below)
+}
 
-pub fn hide(_window: isize) {}
+pub fn owner(window: isize) -> u32 {
+    x11::owner(window)
+}
 
-pub fn give_back(_game: isize) {}
+pub fn monitor_of(window: isize) -> Option<Monitor> {
+    x11::monitor_of(window)
+}
 
-pub struct Watch;
+pub fn client_area(window: isize) -> Option<Area> {
+    x11::client_area(window)
+}
+
+pub fn pass_through(window: isize) {
+    x11::pass_through(window)
+}
+
+pub fn place(window: isize, area: Area) {
+    x11::place(window, area)
+}
+
+pub fn show(window: isize, area: Area) {
+    x11::show(window, area)
+}
+
+pub fn hide(window: isize) {
+    x11::hide(window)
+}
+
+pub fn start_move(window: isize) {
+    x11::start_move(window)
+}
+
+pub fn ask_close(window: isize) {
+    x11::ask_close(window)
+}
+
+pub fn give_back(game: isize) {
+    x11::give_back(game)
+}
+
+pub fn undecorate(window: isize) {
+    x11::undecorate(window)
+}
+
+pub struct Watch {
+    stop: Arc<AtomicBool>,
+    join: Option<JoinHandle<()>>,
+}
 
 impl Watch {
-    pub fn start(_on_change: impl FnMut() + Send + 'static) -> io::Result<Self> {
-        Ok(Self)
+    pub fn start(mut on_change: impl FnMut() + Send + 'static) -> io::Result<Self> {
+        let stop = Arc::new(AtomicBool::new(false));
+        let flag = stop.clone();
+        let join = thread::Builder::new().name("topmost".into()).spawn(move || {
+            let mut last = foreground();
+            while !flag.load(Relaxed) {
+                thread::sleep(Duration::from_millis(200));
+                let now = foreground();
+                if now != last {
+                    last = now;
+                    on_change();
+                }
+            }
+        })?;
+        Ok(Self { stop, join: Some(join) })
+    }
+}
+
+impl Drop for Watch {
+    fn drop(&mut self) {
+        self.stop.store(true, Relaxed);
+        if let Some(join) = self.join.take() {
+            let _ = join.join();
+        }
     }
 }
 

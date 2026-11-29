@@ -7,19 +7,22 @@ mod linux;
 mod typed;
 #[cfg(windows)]
 mod window;
+#[cfg(not(windows))]
+mod x11;
 
 #[cfg(not(windows))]
 pub use linux::{
-    Area, Away, Held, Monitor, Watch, client_area, cloak, exclude_from_capture, exclusive, first_window_of, foreground, give_back, hide,
-    is_minimized, is_window, key_state, layout, lower, monitor_of, owner, pass_through, place, post_input, put_away, raise, resize,
-    restore, show, window_of,
+    Area, Away, Held, Monitor, Watch, ask_close, client_area, cloak, exclude_from_capture, exclusive, first_window_of, foreground,
+    give_back, hide, is_minimized, is_window, key_state, layout, lower, monitor_of, owner, pass_through, place, post_input, put_away,
+    raise, resize, restore, show, start_move, undecorate, window_of,
 };
 #[cfg(windows)]
 pub use typed::{Held, key_state, layout};
 #[cfg(windows)]
 pub use window::{
     Area, Away, Monitor, client_area, cloak, exclude_from_capture, exclusive, first_window_of, foreground, give_back, hide, is_minimized,
-    is_window, lower, monitor_of, owner, pass_through, place, post_input, put_away, raise, resize, restore, show, window_of,
+    is_window, lower, monitor_of, owner, pass_through, place, post_input, put_away, raise, resize, restore, show, start_move, undecorate,
+    window_of,
 };
 
 #[cfg(windows)]

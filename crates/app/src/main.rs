@@ -8,6 +8,8 @@ use client::{
     Capabilities, Registry,
     storage::{self, Paths},
 };
+#[cfg(not(windows))]
+use gpui_kit::WindowDecorations;
 use gpui_kit::{AppContext as _, TitlebarOptions, WindowOptions, px, size};
 use model::SourceId;
 use shell::Root;
@@ -85,6 +87,8 @@ fn main() {
             display_id,
             titlebar: Some(TitlebarOptions { title: Some("Impulse".into()), appears_transparent: true, ..Default::default() }),
             window_min_size: Some(size(px(1024.), px(640.))),
+            #[cfg(not(windows))]
+            window_decorations: Some(WindowDecorations::Client),
             ..Default::default()
         };
         // The remote panel's server on the LAN address.

@@ -15,8 +15,8 @@ use crate::{
 };
 use client::Load;
 use gpui_kit::{
-    App, Div, Entity, FontWeight, IntoElement, SharedString, Stateful, Window, WindowControlArea, component::h_flex, div, prelude::*, px,
-    rgb,
+    App, Div, Entity, FontWeight, IntoElement, MouseButton, SharedString, Stateful, Window, WindowControlArea, component::h_flex, div,
+    prelude::*, px, rgb,
 };
 use i18n::Arg;
 
@@ -47,6 +47,11 @@ pub fn header(
         .border_color(line(0.09))
         .bg(alpha(BG, 0.94))
         .window_control_area(WindowControlArea::Drag)
+        .on_mouse_down(MouseButton::Left, |_, window, _| {
+            if let Some(hwnd) = crate::hwnd(window) {
+                topmost::start_move(hwnd);
+            }
+        })
         .child(h_flex().gap(px(10.)).child(square(9., accent)).child(tracked("IMPULSE", TYPE_TITLE, 0.22).font_weight(FontWeight::BOLD)))
         .child(search)
         .child(div().flex_1())
@@ -148,5 +153,18 @@ fn control(id: &'static str, glyph: Icon) -> Stateful<Div> {
 }
 
 fn caption(id: &'static str, glyph: Icon, area: WindowControlArea) -> impl IntoElement {
-    icon_button(id, glyph, 12., 12.).w(px(44.)).h_full().occlude().window_control_area(area)
+    let button = icon_button(id, glyph, 12., 12.).w(px(44.)).h_full().occlude().window_control_area(area);
+    // Windows handles these from the control area. On Linux the area is only a mark.
+    #[cfg(not(windows))]
+    let button = button.on_click(move |_, window, _| match area {
+        WindowControlArea::Max => window.zoom_window(),
+        WindowControlArea::Min => window.minimize_window(),
+        WindowControlArea::Close => {
+            if let Some(hwnd) = crate::hwnd(window) {
+                topmost::ask_close(hwnd);
+            }
+        }
+        WindowControlArea::Drag => {}
+    });
+    button
 }
