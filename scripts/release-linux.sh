@@ -122,6 +122,7 @@ rpmbuild --define "_topdir $rpm_root" -bb "$rpm_root/SPECS/impulse.spec"
 cp "$rpm_root"/RPMS/x86_64/impulse-*.rpm "$out/impulse-${version}-1.x86_64.rpm"
 
 appdir=$(mktemp -d)
+chmod 0755 "$appdir"
 curl -fsSL -o /tmp/linuxdeploy.AppImage https://github.com/linuxdeploy/linuxdeploy/releases/download/continuous/linuxdeploy-x86_64.AppImage
 chmod +x /tmp/linuxdeploy.AppImage
 export APPIMAGE_EXTRACT_AND_RUN=1
