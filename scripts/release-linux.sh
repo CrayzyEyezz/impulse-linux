@@ -68,12 +68,7 @@ if [ -n "$unknown" ]; then
     exit 1
 fi
 
-deb_depends="libgtk-3-0, libxkbcommon0, libxkbcommon-x11-0, libwayland-client0, libx11-6, libvulkan1, libfontconfig1, libdbus-1-3"
-rpm_requires="gtk3, libxkbcommon, libxkbcommon-x11, libwayland-client, libX11, vulkan-loader, fontconfig, dbus-libs"
-if ldd "$out/impulse" | grep -q 'libssl.so.3'; then
-    deb_depends="$deb_depends, libssl3"
-    rpm_requires="$rpm_requires, openssl-libs"
-fi
+deb_depends="libxcb1, libxkbcommon0, libxkbcommon-x11-0, libegl1, libwayland-client0, libwayland-egl1"
 
 deb="$stage/deb"
 mkdir -p "$deb/DEBIAN" "$deb/usr"
@@ -103,7 +98,12 @@ Release: 1
 Summary: Trainers and maps for the games you have installed
 License: GPL-3.0-only
 BuildArch: x86_64
-Requires: $rpm_requires
+Requires: libxcb.so.1()(64bit)
+Requires: libxkbcommon.so.0()(64bit)
+Requires: libxkbcommon-x11.so.0()(64bit)
+Requires: libEGL.so.1()(64bit)
+Requires: libwayland-client.so.0()(64bit)
+Requires: libwayland-egl.so.1()(64bit)
 
 %description
 Impulse on Linux. Hotkeys and the overlay use an X11 display, including XWayland.
