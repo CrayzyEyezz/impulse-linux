@@ -21,12 +21,13 @@ apt-get install -y --no-install-recommends \
     libgtk-3-dev libxkbcommon-dev libxkbcommon-x11-dev \
     libwayland-dev libx11-dev libxcb1-dev libxcursor-dev libxi-dev libxrandr-dev \
     libssl-dev libfontconfig1-dev libvulkan-dev librsvg2-bin desktop-file-utils \
-    libfuse2
+    libfuse2 gcc-mingw-w64
 
 if ! command -v rustc >/dev/null 2>&1; then
     curl --proto '=https' --tlsv1.2 -fsSL https://sh.rustup.rs | sh -s -- -y --default-toolchain stable --profile minimal
 fi
 rustc --version
+rustup target add x86_64-pc-windows-gnu
 
 version=$(sed -n '/\[workspace.package\]/,/^\[/s/^version = "\([^"]*\)"/\1/p' Cargo.toml | head -n 1)
 test -n "$version"
@@ -38,8 +39,13 @@ strip --strip-unneeded "$bin"
 cp "$bin" "$out/impulse"
 file "$out/impulse"
 
+cargo build -p agent-helper --release --target x86_64-pc-windows-gnu
+helper="$CARGO_TARGET_DIR/x86_64-pc-windows-gnu/release/agent-helper.exe"
+test -f "$helper"
+
 stage=$(mktemp -d)
 install -Dm755 "$out/impulse" "$stage/usr/bin/impulse"
+install -Dm755 "$helper" "$stage/usr/bin/agent-helper.exe"
 rsvg-convert -w 256 -h 256 crates/app/assets/logo.svg -o "$stage/impulse.png"
 install -Dm644 "$stage/impulse.png" "$stage/usr/share/icons/hicolor/256x256/apps/impulse.png"
 mkdir -p "$stage/usr/share/applications"
@@ -115,6 +121,7 @@ cp -a $stage/usr/. %{buildroot}/usr/
 
 %files
 /usr/bin/impulse
+/usr/bin/agent-helper.exe
 /usr/share/applications/impulse.desktop
 /usr/share/icons/hicolor/256x256/apps/impulse.png
 EOF
@@ -139,6 +146,7 @@ export APPIMAGE_EXTRACT_AND_RUN=1
         -i "$stage/impulse.png"
     cp -a "$real" "$appdir/usr/lib/$(basename "$real")"
     ln -sfn "$(basename "$real")" "$appdir/usr/lib/libxcb.so.1"
+    install -Dm755 "$stage/usr/bin/agent-helper.exe" "$appdir/usr/bin/agent-helper.exe"
     # A second pass only packs the directory. It warns, and exits 1, when the result is already here.
     packed=0
     set +e
@@ -161,6 +169,7 @@ extract=$(mktemp -d)
     "$out/Impulse-${version}-x86_64.AppImage" --appimage-extract >/dev/null
 )
 test -e "$extract/squashfs-root/usr/lib/libxcb.so.1"
+test -e "$extract/squashfs-root/usr/bin/agent-helper.exe"
 rm -rf "$extract"
 
 (

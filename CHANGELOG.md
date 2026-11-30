@@ -3,6 +3,12 @@
 This file is the source of truth for release notes: the release workflow publishes the newest section and the app shows it.
 The newest entry must match the version in `Cargo.toml`. A `-pre` build reads the section of its version.
 
+## [0.7.1] - 2026-11-30
+
+### Fixes
+
+- A trainer can attach from the AppImage, deb, and rpm. Those packages include the Windows helper a Proton game needs.
+
 ## [0.7.0] - 2026-11-28
 
 ### Features

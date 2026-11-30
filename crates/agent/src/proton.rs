@@ -4,7 +4,7 @@ use std::{
     fs, io,
     os::{
         raw::{c_int, c_ulong, c_void},
-        unix::ffi::OsStrExt,
+        unix::{ffi::OsStrExt, fs::PermissionsExt},
     },
     path::{Path, PathBuf},
     process::{Command, Stdio},
@@ -283,7 +283,43 @@ pub fn helper() -> Result<PathBuf> {
             candidates.push(root.join("x86_64-pc-windows-gnu/release/Impulse.exe"));
         }
     }
-    candidates.into_iter().find(|path| path.is_file()).context("no Windows helper found; set IMPULSE_AGENT_HELPER to Impulse.exe")
+    let path =
+        candidates.into_iter().find(|path| path.is_file()).context("no Windows helper found; set IMPULSE_AGENT_HELPER to Impulse.exe")?;
+    // Wine cannot execute a file that lives inside the AppImage mount.
+    outside_app_image(path)
+}
+
+fn outside_app_image(path: PathBuf) -> Result<PathBuf> {
+    let Some(appdir) = env::var_os("APPDIR").filter(|value| !value.is_empty()) else {
+        return Ok(path);
+    };
+    if !path.starts_with(Path::new(&appdir)) {
+        return Ok(path);
+    }
+    let name = path.file_name().context("the Windows helper has no name")?;
+    let root = env::var_os("XDG_CACHE_HOME")
+        .filter(|value| !value.is_empty())
+        .map(PathBuf::from)
+        .or_else(|| env::var_os("HOME").map(|home| PathBuf::from(home).join(".cache")))
+        .context("no cache directory for the Windows helper")?;
+    let dest = root.join("impulse").join(name);
+    if same_helper(&path, &dest) {
+        return Ok(dest);
+    }
+    let folder = dest.parent().context("the Windows helper cache has no folder")?;
+    fs::create_dir_all(folder)?;
+    let temporary = dest.with_extension("part");
+    fs::copy(&path, &temporary).with_context(|| format!("cannot copy the Windows helper to {}", dest.display()))?;
+    fs::set_permissions(&temporary, fs::Permissions::from_mode(0o755))?;
+    fs::rename(&temporary, &dest)?;
+    Ok(dest)
+}
+
+fn same_helper(source: &Path, cached: &Path) -> bool {
+    let Ok(source) = fs::metadata(source) else { return false };
+    let Ok(cached) = fs::metadata(cached) else { return false };
+    let (Ok(source_time), Ok(cached_time)) = (source.modified(), cached.modified()) else { return false };
+    cached.len() == source.len() && cached_time >= source_time
 }
 
 pub fn load(target: &Process, image: &Path, export: Option<&str>, arg: &[u8]) -> Result<()> {
@@ -413,5 +449,21 @@ mod tests {
         assert_eq!(failure_kind(3), FailureKind::Architecture { needs_x64: true });
         assert_eq!(failure_kind(4), FailureKind::Refused);
         assert_eq!(failure_kind(1), FailureKind::LoadFailed);
+    }
+
+    #[test]
+    fn a_cached_helper_is_reused_when_it_matches() {
+        let root = std::env::temp_dir().join(format!("impulse-helper-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(&root).unwrap();
+        let source = root.join("agent-helper.exe");
+        let cached = root.join("cached.exe");
+        fs::write(&source, b"helper").unwrap();
+        assert!(!same_helper(&source, &cached));
+        fs::copy(&source, &cached).unwrap();
+        assert!(same_helper(&source, &cached));
+        fs::write(&source, b"helper!").unwrap();
+        assert!(!same_helper(&source, &cached));
+        let _ = fs::remove_dir_all(root);
     }
 }
