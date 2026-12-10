@@ -3,6 +3,12 @@
 This file is the source of truth for release notes: the release workflow publishes the newest section and the app shows it.
 The newest entry must match the version in `Cargo.toml`. A `-pre` build reads the section of its version.
 
+## [0.7.2] - 2026-12-10
+
+### Fixes
+
+- Trainer lists download without a separate browser. The Linux packages include the headless browser that passes WeMod's check.
+
 ## [0.7.1] - 2026-11-30
 
 ### Fixes

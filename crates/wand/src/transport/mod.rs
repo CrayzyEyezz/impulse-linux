@@ -1,4 +1,6 @@
 #[cfg(not(windows))]
+mod browser;
+#[cfg(not(windows))]
 mod linux;
 #[cfg(windows)]
 mod webview;

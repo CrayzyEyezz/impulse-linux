@@ -91,6 +91,11 @@ fn js_string(value: &Value) -> Result<String> {
 fn run_chrome(profile: &Path, page: &url::Url) -> Result<String> {
     let profile = profile.canonicalize().unwrap_or_else(|_| profile.to_path_buf());
     let mut commands = Vec::new();
+    match super::browser::bundled() {
+        Ok(Some(shell)) => commands.push((shell, Vec::new())),
+        Ok(None) => {}
+        Err(e) => log::warn!("bundled browser: {e:#}"),
+    }
     if let Some(flatpak) = find_program("flatpak") {
         commands.push((flatpak, vec!["run".to_owned(), format!("--filesystem={}", profile.display()), "com.google.Chrome".to_owned()]));
     }
@@ -99,10 +104,14 @@ fn run_chrome(profile: &Path, page: &url::Url) -> Result<String> {
             commands.push((path, Vec::new()));
         }
     }
+    let mut failure = None;
     for (program, prefix) in commands {
         let user_data = profile.join("profile");
         let mut command = Command::new(&program);
+        // The package's library path would make the shell load Impulse's libraries.
         command
+            .env_remove("LD_LIBRARY_PATH")
+            .env_remove("LD_PRELOAD")
             .args(prefix)
             .args([
                 "--headless=new",
@@ -119,15 +128,24 @@ fn run_chrome(profile: &Path, page: &url::Url) -> Result<String> {
                 page.as_str(),
             ])
             .stdout(Stdio::piped())
-            .stderr(Stdio::null());
-        if let Ok(output) = run_with_timeout(command)
-            && output.status.success()
-            && !output.stdout.is_empty()
-        {
-            return Ok(String::from_utf8_lossy(&output.stdout).into_owned());
+            .stderr(Stdio::piped());
+        match run_with_timeout(command) {
+            Ok(output) if output.status.success() && !output.stdout.is_empty() => {
+                return Ok(String::from_utf8_lossy(&output.stdout).into_owned());
+            }
+            Ok(output) => {
+                let detail = brief(&output.stderr);
+                failure = Some(anyhow!("browser check exited {}: {detail}", output.status));
+            }
+            Err(e) => failure = Some(e),
         }
     }
-    Err(anyhow!("no browser available for the Wand check"))
+    Err(failure.unwrap_or_else(|| anyhow!("no browser available for the Wand check")))
+}
+
+fn brief(bytes: &[u8]) -> String {
+    let text = String::from_utf8_lossy(bytes);
+    text.lines().rev().find(|line| !line.trim().is_empty()).unwrap_or("").trim().chars().take(240).collect()
 }
 
 fn find_program(name: &str) -> Option<PathBuf> {

@@ -50,6 +50,7 @@ wry.workspace = true
 
 [target.'cfg(not(windows))'.dependencies]
 ureq.workspace = true
+zip.workspace = true
 
 [dev-dependencies]
 agent = { workspace = true, features = ["test-support"] }

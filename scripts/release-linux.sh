@@ -21,7 +21,7 @@ apt-get install -y --no-install-recommends \
     libgtk-3-dev libxkbcommon-dev libxkbcommon-x11-dev \
     libwayland-dev libx11-dev libxcb1-dev libxcursor-dev libxi-dev libxrandr-dev \
     libssl-dev libfontconfig1-dev libvulkan-dev librsvg2-bin desktop-file-utils \
-    libfuse2 gcc-mingw-w64
+    libfuse2 gcc-mingw-w64 unzip
 
 if ! command -v rustc >/dev/null 2>&1; then
     curl --proto '=https' --tlsv1.2 -fsSL https://sh.rustup.rs | sh -s -- -y --default-toolchain stable --profile minimal
@@ -46,6 +46,13 @@ test -f "$helper"
 stage=$(mktemp -d)
 install -Dm755 "$out/impulse" "$stage/usr/bin/impulse"
 install -Dm755 "$helper" "$stage/usr/bin/agent-helper.exe"
+# A zip, so the packager does not rewrite the shell's own libraries.
+chrome_url=https://storage.googleapis.com/chrome-for-testing-public/160.0.8195.19/linux64/chrome-headless-shell-linux64.zip
+chrome_sha=0809928b7d89fff5fbb0f135afd93b950be8d4260631eda83f9ab7bda23e5e2b
+install -d "$stage/usr/lib/impulse"
+curl -fsSL -o "$stage/usr/lib/impulse/chrome-headless-shell.zip" "$chrome_url"
+echo "$chrome_sha  $stage/usr/lib/impulse/chrome-headless-shell.zip" | sha256sum -c -
+unzip -t "$stage/usr/lib/impulse/chrome-headless-shell.zip" >/dev/null
 rsvg-convert -w 256 -h 256 crates/app/assets/logo.svg -o "$stage/impulse.png"
 install -Dm644 "$stage/impulse.png" "$stage/usr/share/icons/hicolor/256x256/apps/impulse.png"
 mkdir -p "$stage/usr/share/applications"
@@ -122,6 +129,7 @@ cp -a $stage/usr/. %{buildroot}/usr/
 %files
 /usr/bin/impulse
 /usr/bin/agent-helper.exe
+/usr/lib/impulse/chrome-headless-shell.zip
 /usr/share/applications/impulse.desktop
 /usr/share/icons/hicolor/256x256/apps/impulse.png
 EOF
@@ -147,6 +155,7 @@ export APPIMAGE_EXTRACT_AND_RUN=1
     cp -a "$real" "$appdir/usr/lib/$(basename "$real")"
     ln -sfn "$(basename "$real")" "$appdir/usr/lib/libxcb.so.1"
     install -Dm755 "$stage/usr/bin/agent-helper.exe" "$appdir/usr/bin/agent-helper.exe"
+    install -Dm644 "$stage/usr/lib/impulse/chrome-headless-shell.zip" "$appdir/usr/lib/impulse/chrome-headless-shell.zip"
     # A second pass only packs the directory. It warns, and exits 1, when the result is already here.
     packed=0
     set +e
@@ -170,6 +179,7 @@ extract=$(mktemp -d)
 )
 test -e "$extract/squashfs-root/usr/lib/libxcb.so.1"
 test -e "$extract/squashfs-root/usr/bin/agent-helper.exe"
+test -e "$extract/squashfs-root/usr/lib/impulse/chrome-headless-shell.zip"
 rm -rf "$extract"
 
 (
